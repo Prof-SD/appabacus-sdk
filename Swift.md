@@ -5,13 +5,13 @@ Use one `AppAbacus` actor per app and environment. The package supports iOS 15+ 
 ## Install with Xcode
 
 1. In Xcode select **File → Add Package Dependencies**.
-2. Paste `https://github.com/Prof-SD/appabacus-sdk.git` and choose **Exact Version** `0.3.0`.
+2. Paste `https://github.com/Prof-SD/appabacus-sdk.git` and choose **Exact Version** `0.4.0`.
 3. Add the **AppAbacus** library to the app target. A downloaded package folder can also be added as a local package.
 
 For a Swift package manifest, add this entry to the package dependencies and the product to your target dependencies.
 
 ```swift
-.package(url: "https://github.com/Prof-SD/appabacus-sdk.git", exact: "0.3.0")
+.package(url: "https://github.com/Prof-SD/appabacus-sdk.git", exact: "0.4.0")
 ```
 
 ```swift
@@ -64,6 +64,22 @@ try await analytics.count("shop_opened")
 ```
 
 Use one-based milestone values. Keep your namespace stable through write-key rotations. Change both the key and namespace when moving between Sandbox and Live.
+
+## Add properties
+
+Use real variables as key/value pairs. A single **Event count** event called `workout_completed` can report different days and difficulty levels. Use either `track` or `count` for that event.
+
+```swift
+func completed(_ analytics: AppAbacus, dayNumber: Int, difficulty: String, bonus: Bool) async throws {
+    try await analytics.track("workout_completed", properties: [
+        "day": dayNumber, "difficulty": difficulty, "bonus": bonus
+    ])
+}
+```
+
+The same optional `properties:` argument works on `usageDay`, `increment` and `reach`. For a **Highest step** event you can send `try await analytics.reach("day_completed", step: dayNumber, goal: 7, properties: ["day": dayNumber])`. The SDK reports only new advances for progress events.
+
+Use JSON-compatible Swift values. For an existing JSON object, use `try AppAbacus.properties(json: jsonString)`. Keep the entire report within 4,096 characters and values within 32 nesting levels. No key setup is required. Select the event in **Overview → Property breakdown** to see counts per value. Values are visible in analytics and exports. Leave out private text, IDs, personal details and secrets.
 
 ## Retry and withdrawal
 

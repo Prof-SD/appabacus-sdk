@@ -4,10 +4,14 @@
 
 ## Integration
 
-- [Integration guide](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.3.0/README.md)
-- [Swift SDK](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.3.0/Swift.md)
-- [JavaScript SDK](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.3.0/JavaScript.md)
+- [Integration guide](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.4.0/README.md)
+- [Swift SDK](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.4.0/Swift.md)
+- [JavaScript SDK](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.4.0/JavaScript.md)
 - [Source and tagged releases](https://github.com/Prof-SD/appabacus-sdk)
+
+## Event properties
+
+Send optional JSON key/value pairs on custom events. Use track or count for occurrences. Progress events accept properties on each new step. New keys appear automatically in the dashboard. Use actual app values, avoid personal data and see the integration guide for examples.
 
 ## Configuration
 

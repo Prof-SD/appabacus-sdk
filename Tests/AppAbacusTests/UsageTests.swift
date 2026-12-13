@@ -74,6 +74,51 @@ final class UsageTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
+    func testPropertiesPersistAsJSONAcrossRetries() async throws {
+        let kit = try make()
+        let day = 4
+        let difficulty = "hard"
+        await kit.enable()
+        await collector.setOffline(true)
+        do {
+            try await kit.track("workout", properties: ["day": day, "difficulty": difficulty, "bonus": false])
+            XCTFail()
+        } catch is URLError {}
+        let reloaded = try make()
+        await collector.setOffline(false)
+        await reloaded.enable()
+        try await reloaded.flush()
+        let reports = await collector.reports
+        XCTAssertEqual(reports.count, 2)
+        XCTAssertEqual(reports[0].id, reports[1].id)
+        let encoded = try JSONEncoder().encode(reports[1])
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        let props = try XCTUnwrap(json["properties"] as? [String: Any])
+        XCTAssertEqual(props["day"] as? Int, day)
+        XCTAssertEqual(props["difficulty"] as? String, difficulty)
+        XCTAssertEqual(props["bonus"] as? Bool, false)
+        do {
+            try await reloaded.count("workout", properties: [" ": true])
+            XCTFail()
+        } catch AppAbacus.Failure.invalidEvent {}
+    }
+
+    func testNestedPropertiesAndPayloadSize() async throws {
+        let kit = try make()
+        await kit.enable()
+        let props = try AppAbacus.properties(json: #"{"result":{"passed":true},"choices":[4,"x",null]}"#)
+        try await kit.usageDay("play", goal: 7, properties: props)
+        let reports = await collector.reports
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(reports[0])) as? [String: Any]
+        let values = try XCTUnwrap(json?["properties"] as? [String: Any])
+        XCTAssertEqual((values["result"] as? [String: Bool])?["passed"], true)
+        XCTAssertEqual((values["choices"] as? [Any])?.count, 3)
+        do {
+            try await kit.count("play", properties: ["big": String(repeating: "X", count: 4096)])
+            XCTFail()
+        } catch AppAbacus.Failure.invalidEvent {}
+    }
+
     func testRetriesUseSameTicketAcrossRestarts() async throws {
         let kit = try make()
         await kit.enable()

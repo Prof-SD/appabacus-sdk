@@ -3,6 +3,28 @@ const iso = (date) => date.toISOString().slice(0, 10)
 const localDay = (date) => [date.getFullYear(), date.getMonth() + 1, date.getDate()].join('-')
 const empty = () => ({ steps: {}, outbox: [] })
 
+// Capture a JSON snapshot before the first await so retries cannot see caller mutations.
+function snapshot(properties) {
+  if (properties === undefined) return
+  if (!properties || Array.isArray(properties) || typeof properties !== 'object')
+    throw Error('Expected event properties as key/value pairs')
+  function copy(v, depth) {
+    if (depth > 32) throw Error('Property value nested too deeply')
+    if (v === null || typeof v === 'boolean' || typeof v === 'string' || Number.isFinite(v)) return v
+    if (Array.isArray(v)) return Array.from(v, (x) => copy(x, depth + 1))
+    if (v && typeof v === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(v)))
+      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copy(x, depth + 1)]))
+    throw Error('Use JSON values in properties')
+  }
+  const entries = Object.entries(properties)
+  if (
+    ![Object.prototype, null].includes(Object.getPrototypeOf(properties)) ||
+    entries.some(([key]) => !key.trim() || /[\p{Cc}\p{Cs}]/u.test(key))
+  )
+    throw Error('Invalid event property key or object')
+  if (entries.length) return Object.fromEntries(entries.map(([k, v]) => [k, copy(v, 0)]))
+}
+
 export class AppAbacus {
   constructor({
     endpoint,
@@ -54,22 +76,25 @@ export class AppAbacus {
   active() {
     return this._record('active', '$active')
   }
-  usageDay(event, goal) {
-    return this._record('days', event, goal)
+  usageDay(event, goal, properties) {
+    return this._record('days', event, goal, undefined, properties)
   }
-  increment(event, goal) {
-    return this._record('increment', event, goal)
+  increment(event, goal, properties) {
+    return this._record('increment', event, goal, undefined, properties)
   }
-  reach(event, step, goal) {
-    return this._record('level', event, goal, step)
+  reach(event, step, goal, properties) {
+    return this._record('level', event, goal, step, properties)
   }
-  count(event) {
-    return this._record('count', event)
+  count(event, properties) {
+    return this._record('count', event, undefined, undefined, properties)
+  }
+  track(event, properties) {
+    return this.count(event, properties)
   }
   flush() {
     return this._record('flush')
   }
-  async _record(kind, event, goal, step) {
+  async _record(kind, event, goal, step, properties) {
     if (!this.enabled) return false
     if (
       !['flush', 'active'].includes(kind) &&
@@ -79,6 +104,7 @@ export class AppAbacus {
     const progress = ['days', 'increment', 'level'].includes(kind)
     if (progress && (!Number.isInteger(goal) || goal < 2 || goal > 1000)) throw Error('Invalid goal')
     if (kind === 'level' && (!Number.isInteger(step) || step < 1 || step > goal)) throw Error('Invalid step')
+    const pairs = snapshot(properties)
     const epoch = this.epoch
     const time = this.now()
     return this._lock(async () => {
@@ -87,6 +113,7 @@ export class AppAbacus {
       const state = JSON.parse(storage.getItem(this.key) || 'null') ?? empty()
       const save = () => storage.setItem(this.key, JSON.stringify(state))
       const report = { event, id: crypto.randomUUID(), day: iso(time) }
+      if (pairs) report.properties = pairs
       let changed = kind !== 'flush'
       if (kind === 'active') {
         changed = !state.active || state.active < report.day
@@ -108,6 +135,7 @@ export class AppAbacus {
         }
       }
       if (changed) {
+        if (pairs && JSON.stringify(report).length > 4096) throw Error('Reports must fit in 4,096 characters')
         if (state.outbox.length >= 1000)
           throw Error('Outbox full. Call flush() before recording more events.')
         state.outbox.push(report)

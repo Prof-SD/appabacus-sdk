@@ -7,6 +7,51 @@ public actor AppAbacus {
         case invalidConfiguration, invalidEvent, queueFull, rejected(Int)
     }
 
+    /// Send JSON-compatible values directly, including Swift Int, Bool and String variables.
+    public typealias Properties = [String: any Encodable & Sendable]
+
+    /// Use when a property map is already available as JSON.
+    public static func properties(json: String) throws -> Properties {
+        try JSONDecoder().decode([String: PropertyValue].self, from: Data(json.utf8))
+    }
+
+    // Keep queued values strongly typed through persistence and retries.
+    enum PropertyValue: Codable, Sendable {
+        case null, boolean(Bool), number(Double), text(String)
+        case array([PropertyValue]), object([String: PropertyValue])
+
+        init(from decoder: Decoder) throws {
+            guard decoder.codingPath.count <= 48 else { throw Failure.invalidEvent }
+            let item = try decoder.singleValueContainer()
+            if item.decodeNil() { self = .null }
+            else if let value = try? item.decode(Bool.self) { self = .boolean(value) }
+            else if let value = try? item.decode(String.self) { self = .text(value) }
+            else if let value = try? item.decode(Double.self) { self = .number(value) }
+            else if let value = try? item.decode([PropertyValue].self) { self = .array(value) }
+            else { self = .object(try item.decode([String: PropertyValue].self)) }
+        }
+
+        var depth: Int {
+            switch self {
+            case .array(let values): return (values.map(\.depth).max() ?? -1) + 1
+            case .object(let fields): return (fields.values.map(\.depth).max() ?? -1) + 1
+            default: return 0
+            }
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var item = encoder.singleValueContainer()
+            switch self {
+            case .null: try item.encodeNil()
+            case .boolean(let v): try item.encode(v)
+            case .text(let v): try item.encode(v)
+            case .number(let v): try item.encode(v)
+            case .array(let v): try item.encode(v)
+            case .object(let v): try item.encode(v)
+            }
+        }
+    }
+
     struct Report: Codable, Sendable {
         let event: String
         let day: String
@@ -14,6 +59,7 @@ public actor AppAbacus {
         var previous: UUID?
         var value: Int?
         var first: Bool?
+        var properties: [String: PropertyValue]?
     }
 
     private struct Position: Codable {
@@ -124,23 +170,29 @@ public actor AppAbacus {
         try await flush()
     }
 
-    public func usageDay(_ key: String, goal: Int) async throws {
-        try await record(key, kind: "days", goal: goal)
+    public func usageDay(_ key: String, goal: Int, properties: Properties = [:]) async throws {
+        try await record(key, kind: "days", goal: goal, properties: properties)
     }
 
-    public func increment(_ key: String, goal: Int) async throws {
-        try await record(key, kind: "increment", goal: goal)
+    public func increment(_ key: String, goal: Int, properties: Properties = [:]) async throws {
+        try await record(key, kind: "increment", goal: goal, properties: properties)
     }
 
-    public func reach(_ key: String, step: Int, goal: Int) async throws {
-        try await record(key, kind: "level", goal: goal, step: step)
+    public func reach(_ key: String, step: Int, goal: Int, properties: Properties = [:]) async throws {
+        try await record(key, kind: "level", goal: goal, step: step, properties: properties)
     }
 
-    public func count(_ key: String) async throws {
-        try await record(key, kind: "count", goal: 0)
+    public func count(_ key: String, properties: Properties = [:]) async throws {
+        try await record(key, kind: "count", goal: 0, properties: properties)
     }
 
-    private func record(_ key: String, kind: String, goal: Int, step: Int? = nil) async throws {
+    /// A convenience name for count. Use this on Event count measurements.
+    public func track(_ key: String, properties: Properties = [:]) async throws {
+        try await count(key, properties: properties)
+    }
+
+    private func record(_ key: String, kind: String, goal: Int, step: Int? = nil,
+                        properties: Properties) async throws {
         guard enabled else { return }
         guard key.range(of: "^[a-z][a-z0-9_]{0,47}$", options: .regularExpression) != nil,
               kind == "count" || (2...1000).contains(goal),
@@ -162,6 +214,22 @@ public actor AppAbacus {
             position.step = value
             position.ticket = report.id
             next.positions[key] = position
+        }
+        if !properties.isEmpty {
+            let encoder = JSONEncoder()
+            let decoder = JSONDecoder()
+            guard properties.keys.allSatisfy({
+                !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                !$0.unicodeScalars.contains(where: { $0.properties.generalCategory == .control })
+            }) else { throw Failure.invalidEvent }
+            report.properties = try properties.mapValues { value in
+                let field = try decoder.decode(PropertyValue.self, from: encoder.encode(value))
+                guard field.depth <= 32 else { throw Failure.invalidEvent }
+                return field
+            }
+            guard try String(decoding: encoder.encode(report), as: UTF8.self).utf16.count <= 4096 else {
+                throw Failure.invalidEvent
+            }
         }
         guard next.queue.count < 1000 else { throw Failure.queueFull }
         next.queue.append(report)

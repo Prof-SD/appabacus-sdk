@@ -12,7 +12,7 @@ For an agent implementing this, provide the target platform, the exact action th
 
 ## 2. Install one SDK
 
-**Swift** · In Xcode choose **File → Add Package Dependencies** and enter the URL below. Select version `0.3.0` and add the `AppAbacus` product to your app target.
+**Swift** · In Xcode choose **File → Add Package Dependencies** and enter the URL below. Select version `0.4.0` and add the `AppAbacus` product to your app target.
 
 ```text
 https://github.com/Prof-SD/appabacus-sdk.git
@@ -21,7 +21,7 @@ https://github.com/Prof-SD/appabacus-sdk.git
 **JavaScript** · Install `@prof-sd/appabacus` directly from the tagged GitHub release. For browser apps on another origin, the collector operator must allow your website origin.
 
 ```sh
-npm install https://github.com/Prof-SD/appabacus-sdk/archive/refs/tags/0.3.0.tar.gz
+npm install https://github.com/Prof-SD/appabacus-sdk/archive/refs/tags/0.4.0.tar.gz
 ```
 
 Follow the [Swift guide](Swift.md) or [JavaScript guide](JavaScript.md) for initialization and working examples. Use one SDK instance per app and environment.
@@ -59,6 +59,34 @@ The SDK advances up to the goal. Your app remains responsible for purchase check
 
 To see progress through purchase in one chart, use **Highest step** with named milestones. For example, steps 1–7 are usage days, 8 is paywall viewed and 9 is purchase confirmed. Report the step from your app's own state. A jump from 3 to 9 counts toward **At least 8**, even if the paywall was skipped. Separate event keys cannot be joined into an individual history.
 
+## Custom event properties
+
+Send key/value pairs on any custom event. Create the event once. Its property keys and values appear automatically after the first accepted report. There is no separate property registration.
+
+For example, create `workout_completed` as **Event count** and call this each time a workout finishes. Use your app’s actual day number.
+
+```swift
+try await analytics.track("workout_completed", properties: [
+    "day": dayNumber, "difficulty": difficulty, "bonus": isBonus
+])
+```
+
+```js
+await analytics.track('workout_completed', {
+  day: dayNumber, difficulty, bonus: isBonus
+})
+```
+
+- `track` and `count` do the same thing. Each call counts once. A retry with the same receipt counts once across all properties.
+- To see both the current free day and a history of day counts under a single key, create `day_completed` as **Highest step** with final step 7 and step label Day. Call `try await analytics.reach("day_completed", step: dayNumber, goal: 7, properties: ["day": dayNumber])` or `await analytics.reach('day_completed', dayNumber, 7, { day: dayNumber })`. Going from 4 to 6 adds counts for 4 and 6 only. Current step moves to 6. Repeating 6 has no effect.
+- `usageDay`, `increment` and `reach` include properties only when progress advances. Activity reports stay separate.
+- Use **Playground → Add property** to test key/value pairs. **Setup & keys** generates examples. In **Overview**, pick the event and use **Property breakdown** to switch between keys. Save a chart with **Dashboards → Property breakdown** or download a CSV.
+- Each breakdown counts accepted event reports, including repeats on count events. The share uses all reports for that event in the chosen period. Reports without the key appear as **Not provided**. Each key is aggregated independently, so you cannot reconstruct a workout or join properties later.
+
+Values can be JSON strings, numbers, booleans, null, arrays or objects. A numeric 4 and the string "4" have separate counts. A list or object counts as a single value. Use stable, nonempty keys and consistent types. Keep the entire report within 4,096 characters and nesting within 32 levels.
+
+**Privacy** · Values are visible in reports, downloads and authorized agent analytics. Send broad categories. Omit identifiers, names, private text, health data and secrets. Avoid unique values such as timestamps. The collector cannot tell whether an arbitrary value is personal.
+
 ## Delivery and privacy
 
 Active installations are counted per UTC date. Usage days follow the local calendar. An installation can be counted again after a reinstall or reset. Keep personal information, advertising IDs, account IDs and health details out of events. The SDK sends only explicit reports and rotates event-specific receipts.
@@ -74,11 +102,12 @@ For a client without a supported SDK, send one JSON object to `POST https://dash
   "event": "days_played",
   "day": "YYYY-MM-DD",
   "id": "NEW_UUID_V4",
-  "value": 1
+  "value": 1,
+  "properties": { "day": 1, "difficulty": "easy" }
 }
 ```
 
 - Progress reports use an integer `value`. Omit `previous` at the first step, then send the prior accepted UUID as `previous`. Submit in order. Usage days and action progress advance by one. Highest step can skip ahead. The caller deduplicates local days.
 - Event counts omit `value` and `previous`. Activity uses `event` set to `$active` and a boolean `first`, true on the first activation report only. Send at most one activity report per UTC day.
 - HTTP 200 indicates acceptance. A true `duplicate` means the report was already applied. A lost response can be retried with the same body. Reports expire after 30 days.
-- Check the key on 401, the browser origin on 403, and event configuration on 400, 404 or 410. A 409 indicates an invalid progress transition. Back off and retry on 429 or server errors. Never add arbitrary fields.
+- Check the key on 401, the browser origin on 403, and event configuration on 400, 404 or 410. A 409 indicates an invalid progress transition. Back off and retry on 429 or server errors. Keep custom fields inside the optional `properties` object. The top-level `day` is the UTC date. `properties.day` is your own variable.
