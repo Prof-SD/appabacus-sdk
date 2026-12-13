@@ -1,4 +1,4 @@
-# Connect an app to Tallykit
+# Connect an app to AppAbacus
 
 Measure how many installations are on each step of a free allowance. If someone plays on Monday, Tuesday and the following Saturday, they are on **Day 3**. Opening the app twice on Saturday still counts as one day.
 
@@ -12,16 +12,16 @@ For an agent implementing this, provide the target platform, the exact action th
 
 ## 2. Install one SDK
 
-**Swift** · In Xcode choose **File → Add Package Dependencies** and enter the URL below. Select version `0.2.0` and add the `TallyKit` product to your app target.
+**Swift** · In Xcode choose **File → Add Package Dependencies** and enter the URL below. Select version `0.3.0` and add the `AppAbacus` product to your app target.
 
 ```text
-https://github.com/Prof-SD/tallykit-sdk.git
+https://github.com/Prof-SD/appabacus-sdk.git
 ```
 
-**JavaScript** · Install the tagged package directly from GitHub. For browser apps on another origin, the collector operator must allow your website origin.
+**JavaScript** · Install `@prof-sd/appabacus` directly from the tagged GitHub release. For browser apps on another origin, the collector operator must allow your website origin.
 
 ```sh
-npm install https://github.com/Prof-SD/tallykit-sdk/archive/refs/tags/0.2.0.tar.gz
+npm install https://github.com/Prof-SD/appabacus-sdk/archive/refs/tags/0.3.0.tar.gz
 ```
 
 Follow the [Swift guide](Swift.md) or [JavaScript guide](JavaScript.md) for initialization and working examples. Use one SDK instance per app and environment.

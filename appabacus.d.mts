@@ -6,7 +6,7 @@ export type Options = {
   now?: () => Date
   transport?: typeof fetch
 }
-export class TallyKit {
+export class AppAbacus {
   constructor(options: Options)
   enable(): void
   disable(): Promise<void>

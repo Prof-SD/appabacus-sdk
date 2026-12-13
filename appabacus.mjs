@@ -1,9 +1,9 @@
-// Tallykit web SDK. No dependencies, automatic page views or third-party scripts.
+// AppAbacus web SDK. No dependencies, automatic page views or third-party scripts.
 const iso = (date) => date.toISOString().slice(0, 10)
 const localDay = (date) => [date.getFullYear(), date.getMonth() + 1, date.getDate()].join('-')
 const empty = () => ({ steps: {}, outbox: [] })
 
-export class TallyKit {
+export class AppAbacus {
   constructor({
     endpoint,
     writeKey,
@@ -28,7 +28,7 @@ export class TallyKit {
     this.storage = storage
     this.now = now
     this.transport = transport
-    this.key = 'tallykit.v1.' + (namespace || writeKey)
+    this.key = 'appabacus.v1.' + (namespace || writeKey)
     this.enabled = false
     this.serial = Promise.resolve()
     this.epoch = 0

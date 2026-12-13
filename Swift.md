@@ -1,21 +1,21 @@
 # Swift SDK
 
-Use one `TallyKit` actor per app and environment. The package supports iOS 15+ and macOS 12+ with Swift tools 5.9 or newer. Google sign-in is for the dashboard only.
+Use one `AppAbacus` actor per app and environment. The package supports iOS 15+ and macOS 12+ with Swift tools 5.9 or newer. Google sign-in is for the dashboard only.
 
 ## Install with Xcode
 
 1. In Xcode select **File → Add Package Dependencies**.
-2. Paste `https://github.com/Prof-SD/tallykit-sdk.git` and choose **Exact Version** `0.2.0`.
-3. Add the **TallyKit** library to the app target. A downloaded package folder can also be added as a local package.
+2. Paste `https://github.com/Prof-SD/appabacus-sdk.git` and choose **Exact Version** `0.3.0`.
+3. Add the **AppAbacus** library to the app target. A downloaded package folder can also be added as a local package.
 
 For a Swift package manifest, add this entry to the package dependencies and the product to your target dependencies.
 
 ```swift
-.package(url: "https://github.com/Prof-SD/tallykit-sdk.git", exact: "0.2.0")
+.package(url: "https://github.com/Prof-SD/appabacus-sdk.git", exact: "0.3.0")
 ```
 
 ```swift
-.product(name: "TallyKit", package: "tallykit-sdk")
+.product(name: "AppAbacus", package: "appabacus-sdk")
 ```
 
 ## Initialize once
@@ -24,10 +24,10 @@ Create `days_played` as **Usage days** with goal 7 in the dashboard. Choose **Sa
 
 ```swift
 import Foundation
-import TallyKit
+import AppAbacus
 
-func makeAnalytics() throws -> TallyKit {
-    try TallyKit(
+func makeAnalytics() throws -> AppAbacus {
+    try AppAbacus(
         endpoint: URL(string: "https://dashboard.example.com/v1/report")!,
         writeKey: "YOUR_SANDBOX_WRITE_KEY",
         namespace: "YOUR_APP_ID-sandbox"
@@ -41,12 +41,12 @@ Create the actor with `try makeAnalytics()` and handle initialization failure wi
 
 ```swift
 // Call on activation, and again if use continues across a UTC day.
-func onActivation(_ analytics: TallyKit) async throws {
+func onActivation(_ analytics: AppAbacus) async throws {
     try await analytics.active()
 }
 
 // Call after the action that consumes a free usage day.
-func onSessionCompleted(_ analytics: TallyKit) async throws {
+func onSessionCompleted(_ analytics: AppAbacus) async throws {
     try await analytics.usageDay("days_played", goal: 7)
 }
 ```

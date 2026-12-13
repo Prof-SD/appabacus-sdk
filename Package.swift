@@ -2,11 +2,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "TallyKit",
+    name: "AppAbacus",
     platforms: [.iOS(.v15), .macOS(.v12)],
-    products: [.library(name: "TallyKit", targets: ["TallyKit"])],
+    products: [.library(name: "AppAbacus", targets: ["AppAbacus"])],
     targets: [
-        .target(name: "TallyKit"),
-        .testTarget(name: "TallyKitTests", dependencies: ["TallyKit"])
+        .target(name: "AppAbacus"),
+        .testTarget(name: "AppAbacusTests", dependencies: ["AppAbacus"])
     ]
 )

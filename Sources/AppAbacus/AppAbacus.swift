@@ -2,7 +2,7 @@ import Foundation
 import CryptoKit
 
 // One client per app/environment. Only explicit calls can start reporting.
-public actor TallyKit {
+public actor AppAbacus {
     public enum Failure: Error, Equatable {
         case invalidConfiguration, invalidEvent, queueFull, rejected(Int)
     }
@@ -44,7 +44,7 @@ public actor TallyKit {
         let manager = FileManager.default
         var folder = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                      appropriateFor: nil, create: true)
-            .appendingPathComponent("TallyKit", isDirectory: true)
+            .appendingPathComponent("AppAbacus", isDirectory: true)
         try manager.createDirectory(at: folder, withIntermediateDirectories: true)
         var attributes = URLResourceValues()
         attributes.isExcludedFromBackup = true

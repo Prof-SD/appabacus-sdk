@@ -5,10 +5,10 @@ The browser SDK is an ES module with TypeScript declarations and no runtime depe
 ## Install with npm
 
 ```sh
-npm install https://github.com/Prof-SD/tallykit-sdk/archive/refs/tags/0.2.0.tar.gz
+npm install https://github.com/Prof-SD/appabacus-sdk/archive/refs/tags/0.3.0.tar.gz
 ```
 
-This installs the tagged GitHub release. Import the package by its name in your bundled web app. For a browser without a bundler, download `tallykit.mjs` from **Setup & keys**, serve it from your own site, and use `import { TallyKit } from './tallykit.mjs'` instead.
+This installs the tagged GitHub release. Import the package by its name in your bundled web app. For a browser without a bundler, download `appabacus.mjs` from **Setup & keys**, serve it from your own site, and use `import { AppAbacus } from './appabacus.mjs'` instead.
 
 ## Configure the collector
 
@@ -19,9 +19,9 @@ For a website on another origin, the collector operator must list the site's exa
 ## Initialize once
 
 ```js
-import { TallyKit } from '@prof-sd/tallykit'
+import { AppAbacus } from '@prof-sd/appabacus'
 
-const analytics = new TallyKit({
+const analytics = new AppAbacus({
   endpoint: 'https://dashboard.example.com/v1/report',
   writeKey: 'YOUR_SANDBOX_WRITE_KEY',
   namespace: 'YOUR_APP_ID-sandbox',

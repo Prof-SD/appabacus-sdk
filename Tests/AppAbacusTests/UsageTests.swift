@@ -1,5 +1,5 @@
 import XCTest
-@testable import TallyKit
+@testable import AppAbacus
 
 private final class TestClock: @unchecked Sendable {
     private let lock = NSLock()
@@ -9,10 +9,10 @@ private final class TestClock: @unchecked Sendable {
 }
 
 private actor Collector {
-    var reports = [TallyKit.Report]()
+    var reports = [AppAbacus.Report]()
     var offline = false
     func setOffline(_ value: Bool) { offline = value }
-    func send(_ report: TallyKit.Report) throws {
+    func send(_ report: AppAbacus.Report) throws {
         reports.append(report)
         if offline { throw URLError(.notConnectedToInternet) }
     }
@@ -24,8 +24,8 @@ final class UsageTests: XCTestCase {
     private let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     override func tearDown() { try? FileManager.default.removeItem(at: file) }
 
-    private func make() throws -> TallyKit {
-        try TallyKit(file:file,clock:{ [clock] in clock.now() },transport:{ [collector] in try await collector.send($0) })
+    private func make() throws -> AppAbacus {
+        try AppAbacus(file:file,clock:{ [clock] in clock.now() },transport:{ [collector] in try await collector.send($0) })
     }
 
     func testDistinctDaysOverWeeksIncludingRestartAndSameDay() async throws {

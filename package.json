@@ -1,16 +1,16 @@
 {
-  "name": "@prof-sd/tallykit",
-  "version": "0.2.0",
+  "name": "@prof-sd/appabacus",
+  "version": "0.3.0",
   "private": true,
-  "description": "Explicit activity and milestone reports for Tallykit",
+  "description": "Explicit activity and milestone reports for AppAbacus",
   "type": "module",
-  "main": "./tallykit.mjs",
-  "types": "./tallykit.d.mts",
+  "main": "./appabacus.mjs",
+  "types": "./appabacus.d.mts",
   "exports": {
     ".": {
-      "types": "./tallykit.d.mts",
-      "import": "./tallykit.mjs"
+      "types": "./appabacus.d.mts",
+      "import": "./appabacus.mjs"
     }
   },
-  "files": ["tallykit.mjs", "tallykit.d.mts", "JavaScript.md"]
+  "files": ["appabacus.mjs", "appabacus.d.mts", "JavaScript.md"]
 }
