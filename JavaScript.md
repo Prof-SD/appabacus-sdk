@@ -1,0 +1,60 @@
+# JavaScript SDK
+
+The browser SDK is an ES module with TypeScript declarations and no runtime dependencies. No dashboard session is required to submit events.
+
+## Install with npm
+
+```sh
+npm install https://github.com/Prof-SD/tallykit-sdk/archive/refs/tags/0.2.0.tar.gz
+```
+
+This installs the tagged GitHub release. Import the package by its name in your bundled web app. For a browser without a bundler, download `tallykit.mjs` from **Setup & keys**, serve it from your own site, and use `import { TallyKit } from './tallykit.mjs'` instead.
+
+## Configure the collector
+
+In **Custom events** define `days_played` as **Usage days** with goal 7. Under **Setup & keys** choose **Sandbox**. Replace the example endpoint, write key and namespace below with your app's values.
+
+For a website on another origin, the collector operator must list the site's exact origin in `TALLY_WEB_ORIGINS` and restart the server. For example, allow `https://game.example.com` without a trailing slash. This applies only to browser report submissions. Local development accepts localhost origins on the local collector.
+
+## Initialize once
+
+```js
+import { TallyKit } from '@prof-sd/tallykit'
+
+const analytics = new TallyKit({
+  endpoint: 'https://dashboard.example.com/v1/report',
+  writeKey: 'YOUR_SANDBOX_WRITE_KEY',
+  namespace: 'YOUR_APP_ID-sandbox',
+})
+
+// Call once permission is granted on each load.
+export async function startAnalytics() {
+  analytics.enable()
+  await analytics.active()
+}
+
+// Call at the point where a free usage day is consumed.
+export async function onSessionCompleted() {
+  await analytics.usageDay('days_played', 7)
+}
+```
+
+Keep one instance for each app and environment. Handle failures outside the gameplay path. Call `active()` on each activation and when use continues across UTC days. Usage days advance once per distinct local date, stopping at the goal.
+
+## Other measurements
+
+After defining the corresponding keys, call each method only at its intended event.
+
+```js
+await analytics.increment('quests_completed', 10)
+await analytics.reach('onboarding', 2, 4)
+await analytics.count('shop_opened')
+```
+
+Use a secure context with Web Crypto and local storage. Use a stable namespace through key rotations, and separate namespaces for Sandbox and Live. A write key can be seen by the client and grants report submission only.
+
+## Retry and withdrawal
+
+The browser stores pending reports and retries in order on the next call. Use `await analytics.flush()` to retry without creating another action. Reports expire after 30 days. The queue holds up to 1,000 custom reports. An invalid or expired progress update drops the dependent chain.
+
+Call `await analytics.disable()` to stop delivery and clear local state on withdrawal. This does not erase reports already received. The SDK omits credentials and referrer information. Keep personal data out of event names and labels.

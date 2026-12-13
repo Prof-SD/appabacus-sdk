@@ -1,0 +1,14 @@
+# Tallykit SDKs
+
+> Explicit app analytics for Swift and browser JavaScript. The public guides contain installation, event contracts, examples, retry behavior and a sandbox verification procedure. No login is needed to read them.
+
+## Integration
+
+- [Integration guide](https://raw.githubusercontent.com/Prof-SD/tallykit-sdk/0.2.0/README.md)
+- [Swift SDK](https://raw.githubusercontent.com/Prof-SD/tallykit-sdk/0.2.0/Swift.md)
+- [JavaScript SDK](https://raw.githubusercontent.com/Prof-SD/tallykit-sdk/0.2.0/JavaScript.md)
+- [Source and tagged releases](https://github.com/Prof-SD/tallykit-sdk)
+
+## Configuration
+
+Use the endpoint, namespace and sandbox write key supplied by the developer for their app. The dashboard provides these in Setup & keys. Do not use Google credentials for reporting. Keep player identity, email addresses and personal data out of analytics events. Start with sandbox reports. Use the live environment only when the developer requests it.

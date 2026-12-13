@@ -1,0 +1,74 @@
+# Swift SDK
+
+Use one `TallyKit` actor per app and environment. The package supports iOS 15+ and macOS 12+ with Swift tools 5.9 or newer. Google sign-in is for the dashboard only.
+
+## Install with Xcode
+
+1. In Xcode select **File → Add Package Dependencies**.
+2. Paste `https://github.com/Prof-SD/tallykit-sdk.git` and choose **Exact Version** `0.2.0`.
+3. Add the **TallyKit** library to the app target. A downloaded package folder can also be added as a local package.
+
+For a Swift package manifest, add this entry to the package dependencies and the product to your target dependencies.
+
+```swift
+.package(url: "https://github.com/Prof-SD/tallykit-sdk.git", exact: "0.2.0")
+```
+
+```swift
+.product(name: "TallyKit", package: "tallykit-sdk")
+```
+
+## Initialize once
+
+Create `days_played` as **Usage days** with goal 7 in the dashboard. Choose **Sandbox** in **Setup & keys**. Use the displayed collector endpoint, write key and namespace. The example host and key are placeholders. Keep the instance for the lifetime of the app.
+
+```swift
+import Foundation
+import TallyKit
+
+func makeAnalytics() throws -> TallyKit {
+    try TallyKit(
+        endpoint: URL(string: "https://dashboard.example.com/v1/report")!,
+        writeKey: "YOUR_SANDBOX_WRITE_KEY",
+        namespace: "YOUR_APP_ID-sandbox"
+    )
+}
+```
+
+## Report at the right time
+
+Create the actor with `try makeAnalytics()` and handle initialization failure without blocking the app. After permission is granted, call `await analytics.enable()` on each launch. The SDK starts disabled.
+
+```swift
+// Call on activation, and again if use continues across a UTC day.
+func onActivation(_ analytics: TallyKit) async throws {
+    try await analytics.active()
+}
+
+// Call after the action that consumes a free usage day.
+func onSessionCompleted(_ analytics: TallyKit) async throws {
+    try await analytics.usageDay("days_played", goal: 7)
+}
+```
+
+Run those calls in a task and handle failures. Same-day repeats do not advance the usage-day event. After seven distinct local dates the client stays at step 7. Leave purchase enforcement in your app.
+
+## Other measurements
+
+Define each key with the matching measurement and goal first. These examples belong at separate points in your app.
+
+```swift
+try await analytics.increment("quests_completed", goal: 10)
+try await analytics.reach("onboarding", step: 2, goal: 4)
+try await analytics.count("shop_opened")
+```
+
+Use one-based milestone values. Keep your namespace stable through write-key rotations. Change both the key and namespace when moving between Sandbox and Live.
+
+## Retry and withdrawal
+
+A failed network delivery stays queued. Retry with `try await analytics.flush()` or on the next activation without repeating the action. Reports expire after 30 days. A rejected or expired progress report clears that event's pending chain.
+
+Call `try await analytics.disable()` on withdrawal to cancel delivery and clear local progress and pending reports. Do not include any personal or sensitive data in keys. Each event has a separate rotating receipt.
+
+Use HTTPS on physical devices. The localhost endpoint is for the same Mac and its iOS Simulator. Verify the first event under **Overview → Current step → All time**.
