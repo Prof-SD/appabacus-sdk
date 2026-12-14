@@ -6,13 +6,15 @@ Measure how many installations are on each step of a free allowance. If someone 
 
 1. Sign in to the dashboard with Google. Under **All apps**, select **Add app** and start with an empty app. Choose **Sandbox**.
 2. In **Custom events**, choose **New event**. Name it **Days played**, confirm the key is `days_played`, choose **Usage days** and set the goal to **7**.
-3. Open **Setup & keys**. Copy the endpoint, sandbox write key and namespace. Keep a stable namespace per app and environment, even when rotating keys. SDK clients never need Google credentials.
+3. Open **Setup & keys**. Swift defaults to **Automatic (both keys)**. Configure the app ID and both permanent write keys once. For fixed Sandbox tests, select **Sandbox only** and use the endpoint, sandbox write key and namespace. SDK clients never need Google credentials.
 
 For an agent implementing this, provide the target platform, the exact action that consumes one free day, and the values from **Setup & keys** through the project's configuration. Leave placeholders if configuration is missing. Keep sandbox and live settings separate.
 
+For Swift integrations through MCP, follow `swiftSetup` in `get_sdk_config` for the automatic initializer and package download. Use the temporary MCP key only in a fixed Sandbox test build. Never ship it.
+
 ## 2. Install one SDK
 
-**Swift** · In Xcode choose **File → Add Package Dependencies** and enter the URL below. Select version `0.6.0` and add the `AppAbacus` product to your app target.
+**Swift** · In Xcode choose **File → Add Package Dependencies**, enter the URL below and select version `0.7.0` or later. Add the `AppAbacus` product to your app target. The [Swift guide](Swift.md) shows both initializers and the local package option.
 
 ```text
 https://github.com/Prof-SD/appabacus-sdk.git
@@ -46,7 +48,9 @@ The SDK advances up to the goal. Your app remains responsible for purchase check
 - To test a single installation, use **Playground**. Record the event twice today, skip a week, record again, advance one day and record, then skip a week and record. The installation should now be on Day 4.
 - In **Overview**, select **Days played → Current step → All time**. The Day 4 column counts installations whose latest reported step is exactly 4. **At least** also includes those who passed it.
 - To keep that number visible, choose **Dashboards → New dashboard → At a specific step**, choose the event and step 4, then save.
-- Test the actual client in Sandbox. Confirm a second call on the same local day leaves the position unchanged. Switch the key and namespace together to **Live** only for the release build.
+- Test the actual client in Sandbox. Confirm a second call on the same local day leaves the position unchanged.
+- With automatic Swift setup, development, TestFlight and unknown installs use **Sandbox**. App Store installs use **Live**. The SDK selects the matching key and namespace on each launch. Confirm the first store report in **Live → Debugger**.
+- Single-key clients stay on the configured environment. For those clients, change the key and namespace together when shipping to production.
 
 ## Other custom events
 
@@ -119,7 +123,7 @@ await analytics.reach("upgrade_path", currentStep, 3)
 
 Check **Debugger** for up to 60 recent sandbox attempts from the past day. There are no live event payloads in the feed. For missing results, verify the key and environment, call `active()` after permission, then check the SDK queue and the event key.
 
-SDK 0.6.0 sends a platform and SDK version string such as `swift/0.6.0` so Debugger can flag old builds. In SDK 0.6.0, Swift defaults to the bundle release. Other clients can provide a `release` string like `1.2 (42)`. In **Releases**, activity and events use the reporting version. Day 1, 7 and 30 retention uses the release at first activity, including when an installation updates. Seven-day funnel conversion uses entry release and only cohorts whose seventh UTC day has ended. The first release is kept locally until the last retention milestone.
+SDKs send a platform and version string such as `swift/0.7.0` so Debugger can flag old builds. Swift defaults to the bundle release. Other clients can provide a `release` string like `1.2 (42)`. In **Releases**, activity and events use the reporting version. Day 1, 7 and 30 retention uses the release at first activity, including when an installation updates. Seven-day funnel conversion uses entry release and only cohorts whose seventh UTC day has ended. The first release is kept locally until the last retention milestone.
 
 ## Privacy checklist
 

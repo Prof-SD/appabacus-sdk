@@ -4,8 +4,8 @@
 
 ## Integration
 
-- [Integration guide](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.6.0/README.md)
-- [Swift SDK](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.6.0/Swift.md)
+- [Integration guide](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.7.0/README.md)
+- [Swift SDK](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.7.0/Swift.md)
 - [JavaScript SDK](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.6.0/JavaScript.md)
 - [Kotlin, Flutter and React Native](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.6.0/Mobile.md)
 - [Source and tagged releases](https://github.com/Prof-SD/appabacus-sdk)
@@ -23,5 +23,7 @@ Use SDK 0.6.0 or later. Keep the same namespace on upgrade. Enable only after pe
 Check whether a key is an ordered funnel before using reach. Start at one and never skip steps. Use the actual release label for comparisons, never an installation identifier. Verify delivery in the sandbox debugger.
 
 ## Configuration
+
+Swift defaults to Automatic (both keys). Follow swiftSetup in list_apps and get_sdk_config for the bundled Swift SDK 0.7.0, download and initializer. Use the app ID and references to both permanent keys from the owner's build settings. Leave placeholders for missing values. Development, TestFlight and unknown installs use Sandbox. App Store installs use Live. Use temporary agent keys only for fixed Sandbox verification. Never ship them.
 
 Use the endpoint, namespace and sandbox write key supplied by the developer for their app. The dashboard provides these in Setup & keys. Do not use Google credentials for reporting. Keep player identity, email addresses and personal data out of analytics events. Start with sandbox reports. Use the live environment only when the developer requests it.

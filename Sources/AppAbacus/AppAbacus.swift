@@ -1,5 +1,14 @@
 import Foundation
 import CryptoKit
+#if canImport(StoreKit)
+import StoreKit
+#endif
+#if os(iOS) && !targetEnvironment(macCatalyst) && canImport(MarketplaceKit)
+import MarketplaceKit
+#endif
+#if os(macOS)
+import Security
+#endif
 
 // One client per app/environment. Only explicit calls can start reporting.
 public actor AppAbacus {
@@ -56,7 +65,7 @@ public actor AppAbacus {
         let event: String
         let day: String
         let id: UUID
-        var sdk: String? = "swift/0.6.0"
+        var sdk: String? = "swift/0.7.0"
         var previous: UUID?
         var value: Int?
         var first: Bool?
@@ -86,6 +95,7 @@ public actor AppAbacus {
     }
 
     private let file: URL
+    private let alternateFile: URL?
     private let transport: @Sendable (Report) async throws -> Void
     private let clock: @Sendable () -> Date
     private var state: State
@@ -94,8 +104,35 @@ public actor AppAbacus {
     private var sending: Task<Void, Error>?
     private var epoch = 0
 
+    /// Resolve the installation once per launch. Only App Store installs use Live.
+    public init(endpoint: URL, appID: String, sandboxWriteKey: String, liveWriteKey: String,
+                release: String? = AppAbacus.bundleRelease) async throws {
+        try self.init(endpoint: endpoint, appID: appID, sandboxWriteKey: sandboxWriteKey,
+                      liveWriteKey: liveWriteKey, release: release, environment: await Environment.current())
+    }
+
+    init(endpoint: URL, appID: String, sandboxWriteKey: String, liveWriteKey: String,
+         release: String?, environment: Environment) throws {
+        // Catch reversed keys and temporary agent credentials before opening either queue.
+        guard !appID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              sandboxWriteKey.hasPrefix("tk_test_"), liveWriteKey.hasPrefix("tk_live_") else {
+            throw Failure.invalidConfiguration
+        }
+        let live = environment == .live
+        try self.init(endpoint: endpoint, writeKey: live ? liveWriteKey : sandboxWriteKey,
+                      namespace: appID + "-" + environment.rawValue, release: release,
+                      alternateNamespace: appID + (live ? "-sandbox" : "-live"))
+    }
+
+    /// Pin this client to a single environment, including for sandbox-only integrations.
     public init(endpoint: URL, writeKey: String, namespace: String? = nil,
                 release: String? = AppAbacus.bundleRelease) throws {
+        try self.init(endpoint: endpoint, writeKey: writeKey, namespace: namespace ?? writeKey,
+                      release: release, alternateNamespace: nil)
+    }
+
+    private init(endpoint: URL, writeKey: String, namespace: String, release: String?,
+                 alternateNamespace: String?) throws {
         let loopback = ["localhost", "127.0.0.1"].contains(endpoint.host ?? "")
         guard (endpoint.scheme == "https" || (endpoint.scheme == "http" && loopback)),
               !writeKey.isEmpty else { throw Failure.invalidConfiguration }
@@ -107,15 +144,18 @@ public actor AppAbacus {
         var attributes = URLResourceValues()
         attributes.isExcludedFromBackup = true
         try folder.setResourceValues(attributes)
-        let name = SHA256.hash(data: Data((namespace ?? writeKey).utf8)).map { String(format: "%02x", $0) }.joined()
-        let file = folder.appendingPathComponent(name+".json")
+        func stateFile(_ namespace: String) -> URL {
+            let name = SHA256.hash(data: Data(namespace.utf8)).map { String(format: "%02x", $0) }.joined()
+            return folder.appendingPathComponent(name + ".json")
+        }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpShouldSetCookies = false
         configuration.urlCache = nil
         configuration.timeoutIntervalForRequest = 10
         configuration.timeoutIntervalForResource = 15
         let client = URLSession(configuration: configuration, delegate: NoRedirect(), delegateQueue: nil)
-        try self.init(file: file, clock: { Date() }, release: release) { report in
+        try self.init(file: stateFile(namespace), clock: { Date() }, release: release,
+                      alternateFile: alternateNamespace.map(stateFile)) { report in
             var request = URLRequest(url: endpoint)
             request.httpMethod = "POST"
             request.setValue(writeKey, forHTTPHeaderField: "X-Write-Key")
@@ -134,13 +174,14 @@ public actor AppAbacus {
         return text.range(of: "^[a-zA-Z0-9][a-zA-Z0-9.+_() -]{0,47}$", options: .regularExpression) != nil ? text : nil
     }
 
-    init(file: URL, clock: @escaping @Sendable () -> Date, release: String? = nil,
+    init(file: URL, clock: @escaping @Sendable () -> Date, release: String? = nil, alternateFile: URL? = nil,
          transport: @escaping @Sendable (Report) async throws -> Void) throws {
         if let release, release.range(of: "^[a-zA-Z0-9][a-zA-Z0-9.+_() -]{0,47}$", options: .regularExpression) == nil {
             throw Failure.invalidConfiguration
         }
         self.release = release
         self.file = file
+        self.alternateFile = alternateFile
         self.transport = transport
         self.clock = clock
         if FileManager.default.fileExists(atPath: file.path) {
@@ -159,8 +200,11 @@ public actor AppAbacus {
         sending?.cancel()
         sending = nil
         state = State()
-        if FileManager.default.fileExists(atPath: file.path) {
-            try FileManager.default.removeItem(at: file)
+        // Consent withdrawal also clears pending reports from a previous installation channel.
+        for url in [file, alternateFile].compactMap({ $0 }) {
+            if FileManager.default.fileExists(atPath: url.path) {
+                try FileManager.default.removeItem(at: url)
+            }
         }
     }
 
@@ -337,9 +381,76 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     }
 }
 
-#if canImport(StoreKit)
-import StoreKit
+extension AppAbacus {
+    enum Environment: String {
+        case sandbox, live
 
+        static func current() async -> Self {
+            #if DEBUG || targetEnvironment(simulator)
+            return .sandbox
+            #else
+            let bundle = Bundle.main
+            guard let bundleID = bundle.bundleIdentifier, bundle.bundleURL.pathExtension == "app",
+                  bundle.url(forResource: "embedded", withExtension: "mobileprovision") == nil else {
+                return .sandbox
+            }
+            #if os(iOS) && !targetEnvironment(macCatalyst) && canImport(MarketplaceKit)
+            if #available(iOS 17.4, *), !ProcessInfo.processInfo.isiOSAppOnMac,
+               let distributor = try? await AppDistributor.current {
+                return marketplace(distributor)
+            }
+            #endif
+            #if canImport(StoreKit)
+            if #available(iOS 16, macOS 13, tvOS 16, watchOS 9, *) {
+                guard case .verified(let app) = try? await AppTransaction.shared,
+                      app.bundleID == bundleID else { return .sandbox }
+                return storeKit(app.environment)
+            }
+            #endif
+            // Only older systems lack AppTransaction. Never infer production from a missing receipt.
+            guard let receipt = bundle.appStoreReceiptURL,
+                  FileManager.default.fileExists(atPath: receipt.path) else { return .sandbox }
+            #if os(macOS)
+            return macAppStoreSignature() ? .live : .sandbox
+            #elseif os(iOS) && !targetEnvironment(macCatalyst)
+            return !ProcessInfo.processInfo.isiOSAppOnMac && receipt.lastPathComponent == "receipt" ? .live : .sandbox
+            #else
+            return .sandbox
+            #endif
+            #endif
+        }
+
+        #if os(iOS) && !targetEnvironment(macCatalyst) && canImport(MarketplaceKit)
+        @available(iOS 17.4, *)
+        static func marketplace(_ distributor: AppDistributor) -> Self {
+            if case .appStore = distributor { return .live }
+            return .sandbox
+        }
+        #endif
+
+        #if os(macOS)
+        // Mac TestFlight and App Store receipts have the same filename.
+        private static func macAppStoreSignature() -> Bool {
+            var code: SecCode?
+            var requirement: SecRequirement?
+            let rule = #"anchor apple generic and certificate leaf[subject.CN] = "Apple Mac OS Application Signing""#
+            guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
+                  SecRequirementCreateWithString(rule as CFString, [], &requirement) == errSecSuccess,
+                  let requirement else { return false }
+            return SecCodeCheckValidity(code, [], requirement) == errSecSuccess
+        }
+        #endif
+
+        #if canImport(StoreKit)
+        @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
+        static func storeKit(_ verified: AppStore.Environment) -> Self {
+            verified == .production ? .live : .sandbox
+        }
+        #endif
+    }
+}
+
+#if canImport(StoreKit)
 extension AppAbacus {
     /// Call once after a verified new purchase. Does not finish a transaction or transmit its identifier.
     public func purchase(_ key: String, result: VerificationResult<StoreKit.Transaction>) async throws {

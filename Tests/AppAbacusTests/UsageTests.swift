@@ -1,4 +1,8 @@
 import XCTest
+import StoreKit
+#if os(iOS) && !targetEnvironment(macCatalyst) && canImport(MarketplaceKit)
+import MarketplaceKit
+#endif
 @testable import AppAbacus
 
 private final class TestClock: @unchecked Sendable {
@@ -26,6 +30,61 @@ final class UsageTests: XCTestCase {
 
     private func make() throws -> AppAbacus {
         try AppAbacus(file:file,clock:{ [clock] in clock.now() },transport:{ [collector] in try await collector.send($0) })
+    }
+
+    func testDevelopmentAndUnidentifiedInstallsStayInSandbox() async {
+        let environment = await AppAbacus.Environment.current()
+        XCTAssertEqual(environment, .sandbox)
+    }
+
+    #if os(iOS) && !targetEnvironment(macCatalyst) && canImport(MarketplaceKit)
+    @available(iOS 17.4, *)
+    func testDistributionChannelTakesPriorityOverBuildConfiguration() {
+        XCTAssertEqual(AppAbacus.Environment.marketplace(.appStore), .live)
+        XCTAssertEqual(AppAbacus.Environment.marketplace(.testFlight), .sandbox)
+        XCTAssertEqual(AppAbacus.Environment.marketplace(.other), .sandbox)
+        XCTAssertEqual(AppAbacus.Environment.marketplace(.marketplace("example")), .sandbox)
+    }
+    #endif
+
+    @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
+    func testOnlyProductionStoreKitTransactionsSelectLive() {
+        XCTAssertEqual(AppAbacus.Environment.storeKit(.production), .live)
+        XCTAssertEqual(AppAbacus.Environment.storeKit(.sandbox), .sandbox)
+        XCTAssertEqual(AppAbacus.Environment.storeKit(.xcode), .sandbox)
+        XCTAssertEqual(AppAbacus.Environment.storeKit(.init(rawValue: "Unknown")), .sandbox)
+    }
+
+    func testAutomaticSetupRejectsMissingSwappedAndTemporaryKeys() {
+        let endpoint = URL(string: "https://example.com/v1/report")!
+        for (id, sandbox, live) in [
+            (" ", "tk_test_example", "tk_live_example"),
+            ("app", "", "tk_live_example"),
+            ("app", "tk_test_example", ""),
+            ("app", "tk_live_example", "tk_test_example"),
+            ("app", "tk_agent_example", "tk_live_example"),
+            ("app", "tk_test_example", "tk_test_example"),
+        ] {
+            XCTAssertThrowsError(try AppAbacus(endpoint: endpoint, appID: id, sandboxWriteKey: sandbox,
+                                               liveWriteKey: live, release: nil, environment: .sandbox)) {
+                XCTAssertEqual($0 as? AppAbacus.Failure, .invalidConfiguration)
+            }
+        }
+    }
+
+    func testAutomaticWithdrawalClearsBothQueues() async throws {
+        let other = file.appendingPathExtension("other")
+        defer { try? FileManager.default.removeItem(at: other) }
+        try Data("pending".utf8).write(to: other)
+        let kit = try AppAbacus(file: file, clock: { Date() }, alternateFile: other,
+                                transport: { [collector] in try await collector.send($0) })
+        await kit.enable()
+        try await kit.active()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: other.path))
+        try await kit.disable()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: other.path))
     }
 
     func testDistinctDaysOverWeeksIncludingRestartAndSameDay() async throws {

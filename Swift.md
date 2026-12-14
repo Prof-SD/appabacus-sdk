@@ -1,32 +1,61 @@
 # Swift SDK
 
-Use one `AppAbacus` actor per app and environment. The package supports iOS 15+ and macOS 12+ with Swift tools 5.9 or newer. Google sign-in is for the dashboard only.
+Use one `AppAbacus` actor for the lifetime of the app. The package supports iOS 15+ and macOS 12+ with Swift tools 5.9 or newer. Google sign-in is for the dashboard only.
 
 ## Install with Xcode
 
-1. In Xcode select **File → Add Package Dependencies**.
-2. Paste `https://github.com/Prof-SD/appabacus-sdk.git` and choose **Exact Version** `0.6.0`.
-3. Add the **AppAbacus** library to the app target. A downloaded package folder can also be added as a local package.
+In Xcode choose **File → Add Package Dependencies** and enter `https://github.com/Prof-SD/appabacus-sdk.git`. Select Swift SDK 0.7.0 or later and add **AppAbacus** to your app target. This version supports both automatic and fixed environments.
 
-For a Swift package manifest, add this entry to the package dependencies and the product to your target dependencies.
+For a local installation, download **Swift package** from **Setup & keys**, unzip it and use **Add Local** to select the folder containing `Package.swift`.
+
+For a Swift package manifest, include these entries in your package and target dependencies.
 
 ```swift
-.package(url: "https://github.com/Prof-SD/appabacus-sdk.git", exact: "0.6.0")
+.package(url: "https://github.com/Prof-SD/appabacus-sdk.git", exact: "0.7.0")
 ```
 
 ```swift
 .product(name: "AppAbacus", package: "appabacus-sdk")
 ```
 
-## Initialize once
+## Automatic selection for App Store releases
 
-Create `days_played` as **Usage days** with goal 7 in the dashboard. Choose **Sandbox** in **Setup & keys**. Use the displayed collector endpoint, write key and namespace. The example host and key are placeholders. Keep the instance for the lifetime of the app.
+In **Setup & keys → Swift**, **Automatic (both keys)** is the default. Use the endpoint, app ID and both permanent write keys from the same app. Supply the values through your build configuration. Keep keys out of source control and chat. To try the usage example below, create `days_played` as **Usage days** with goal 7.
+
+Initialize once on each launch with `try await makeAnalytics()`. You can promote the same build from TestFlight to the App Store without changing the keys.
+
+| Installation | Reports |
+| --- | --- |
+| Development, Simulator or TestFlight | Sandbox |
+| App Store or Mac App Store | Live |
+| Unknown source or unavailable verification | Sandbox |
 
 ```swift
 import Foundation
 import AppAbacus
 
-func makeAnalytics() throws -> AppAbacus {
+func makeAnalytics() async throws -> AppAbacus {
+    try await AppAbacus(
+        endpoint: URL(string: "https://dashboard.example.com/v1/report")!,
+        appID: "YOUR_APP_ID",
+        sandboxWriteKey: "YOUR_SANDBOX_WRITE_KEY",
+        liveWriteKey: "YOUR_LIVE_WRITE_KEY"
+    )
+}
+```
+
+The SDK checks [the installation source](https://developer.apple.com/documentation/marketplacekit/appdistributor/current) on supported iPhones and iPads. Otherwise it checks the [verified StoreKit app transaction](https://developer.apple.com/documentation/storekit/apptransaction/shared) on iOS 16+ and macOS 13+. On iOS 15 it looks for a production receipt on the device. On macOS 12 it also checks the Mac App Store signature. The SDK never sends Apple receipts or transaction identifiers to the collector. If detection fails, it uses Sandbox for that launch and checks again next launch.
+
+Use the dashboard app ID without a suffix. The SDK selects the write key and the matching `YOUR_APP_ID-sandbox` or `YOUR_APP_ID-live` namespace together. Upgrading from those namespaces preserves progress and queued reports separately. TestFlight reports stay in Sandbox. Keep the app ID stable when rotating keys. In automatic mode, withdrawing consent with `disable()` clears local data for both environments.
+
+## Fixed environment
+
+For a Sandbox-only build, select **Sandbox only** and call `try makeSandboxAnalytics()`. This initializer always uses the supplied key, even after publication. Existing apps must adopt the two-key initializer and ship an update to switch automatically.
+
+For MCP verification, use the temporary `writeKey` and `namespace` from `get_sdk_config` with this fixed initializer in a local test build. The `swiftSetup` field describes the automatic release setup. Leave references to the owner's build settings if either permanent key is missing. Never ship the temporary key or pass it as `sandboxWriteKey`.
+
+```swift
+func makeSandboxAnalytics() throws -> AppAbacus {
     try AppAbacus(
         endpoint: URL(string: "https://dashboard.example.com/v1/report")!,
         writeKey: "YOUR_SANDBOX_WRITE_KEY",
@@ -37,7 +66,7 @@ func makeAnalytics() throws -> AppAbacus {
 
 ## Report at the right time
 
-Create the actor with `try makeAnalytics()` and handle initialization failure without blocking the app. After permission is granted, call `await analytics.enable()` on each launch. The SDK starts disabled.
+Handle initialization failure without blocking the app. After permission is granted, call `await analytics.enable()` on each launch. The SDK starts disabled.
 
 ```swift
 // Call on activation, and again if use continues across a UTC day.
@@ -63,7 +92,7 @@ try await analytics.reach("onboarding", step: 2, goal: 4)
 try await analytics.count("shop_opened")
 ```
 
-Use one-based milestone values. Keep your namespace stable through write-key rotations. Change both the key and namespace when moving between Sandbox and Live.
+Use one-based milestone values. If you use a fixed environment, keep the namespace stable through key rotations and change both the key and namespace when switching environments.
 
 ## Add properties
 
