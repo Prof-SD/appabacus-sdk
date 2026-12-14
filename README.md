@@ -12,7 +12,7 @@ For an agent implementing this, provide the target platform, the exact action th
 
 ## 2. Install one SDK
 
-**Swift** · In Xcode choose **File → Add Package Dependencies** and enter the URL below. Select version `0.5.0` and add the `AppAbacus` product to your app target.
+**Swift** · In Xcode choose **File → Add Package Dependencies** and enter the URL below. Select version `0.6.0` and add the `AppAbacus` product to your app target.
 
 ```text
 https://github.com/Prof-SD/appabacus-sdk.git
@@ -21,10 +21,10 @@ https://github.com/Prof-SD/appabacus-sdk.git
 **JavaScript** · Install `@prof-sd/appabacus` directly from the tagged GitHub release. For browser apps on another origin, the collector operator must allow your website origin.
 
 ```sh
-npm install https://github.com/Prof-SD/appabacus-sdk/archive/refs/tags/0.5.0.tar.gz
+npm install https://github.com/Prof-SD/appabacus-sdk/archive/refs/tags/0.6.0.tar.gz
 ```
 
-Follow the [Swift guide](Swift.md) or [JavaScript guide](JavaScript.md) for initialization and working examples. Use one SDK instance per app and environment.
+For Kotlin, Flutter or React Native see the [mobile guide](Mobile.md). Follow the [Swift guide](Swift.md) or [JavaScript guide](JavaScript.md) for initialization and working examples. Use one SDK instance per app and environment.
 
 ## 3. Record qualifying usage
 
@@ -105,6 +105,29 @@ Existing activity reports support the new and returning split. Older reports lac
 
 The SDK keeps the last activity date and latest accepted date per event locally. It also keeps the first activity date until the first activation at or after Day 30. The collector receives flags and day intervals alongside ordinary reports. It stores aggregate counts without a shared device identifier. The SDK does not call Apple's App Tracking Transparency API or read the advertising identifier. Review your app's own consent and disclosure requirements.
 
+## Ordered funnels, releases and diagnostics
+
+Use **Funnels → New funnel** to create two to 32 consecutive steps. Record each with the same event key and the one-based step. Unlike a highest-step event, a funnel rejects jumps. On an upgrade, start with new journeys only. Never backfill missed steps. The final step is the conversion. Selecting a paywall shows how many entries are in the two immediately preceding steps. Anyone who started in the selected period is included, even if still progressing. Mean duration uses UTC date differences among finishers.
+
+```swift
+try await analytics.reach("upgrade_path", step: currentStep, goal: 3)
+```
+
+```js
+await analytics.reach("upgrade_path", currentStep, 3)
+```
+
+Check **Debugger** for up to 60 recent sandbox attempts from the past day. There are no live event payloads in the feed. For missing results, verify the key and environment, call `active()` after permission, then check the SDK queue and the event key.
+
+SDK 0.6.0 sends a platform and SDK version string such as `swift/0.6.0` so Debugger can flag old builds. In SDK 0.6.0, Swift defaults to the bundle release. Other clients can provide a `release` string like `1.2 (42)`. In **Releases**, activity and events use the reporting version. Day 1, 7 and 30 retention uses the release at first activity, including when an installation updates. Seven-day funnel conversion uses entry release and only cohorts whose seventh UTC day has ended. The first release is kept locally until the last retention milestone.
+
+## Privacy checklist
+
+- List activity, product interaction and the version or build if reported. Review every property and whether it can identify someone.
+- For funnels, disclose event-specific progress, first step date and duration. For optional purchase events, include purchase information and product categories. Never report transaction IDs or receipts as properties.
+- Explain your analytics purpose, retention, withdrawal and contact process. The server keeps aggregate metrics, one rotating receipt per progress stream and retry digests for up to 30 days. The SDK starts disabled and provides no user identity.
+- Reassess disclosures when adding a new event, custom property or integration.
+
 ## Delivery and privacy
 
 Active installations are counted per UTC date. Usage days follow the local calendar. An installation can be counted again after a reinstall or reset. Keep personal information, advertising IDs, account IDs and health details out of events. The SDK sends only explicit reports and rotates event-specific receipts.
@@ -126,6 +149,7 @@ For a client without a supported SDK, send one JSON object to `POST https://dash
 }
 ```
 
+- Optionally include `release` on any report. Use an alphanumeric first character and up to 48 ASCII letters, digits, dots, plus signs, underscores, parentheses, spaces or hyphens. On a retention milestone only, include the locally remembered `initialRelease` when known.
 - Progress reports use an integer `value`. Omit `previous` at the first step, then send the prior accepted UUID as `previous`. Submit in order. Usage days and action progress advance by one. Highest step can skip ahead. The caller deduplicates local days.
 - Event counts omit `value` and `previous`. For any custom event, optionally set `dailyFirst` to true on the first accepted report for that event on this UTC date and false on repeats. Serialize delivery and retain the same body on retries. Omit the field if unknown.
 - Activity uses `event` set to `$active` and a boolean `first`, true on the first activation report only. Send at most one activity report per UTC day.

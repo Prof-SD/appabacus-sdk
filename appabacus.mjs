@@ -31,6 +31,8 @@ export class AppAbacus {
     endpoint,
     writeKey,
     namespace,
+    release,
+    uuid = () => globalThis.crypto.randomUUID(),
     storage,
     now = () => new Date(),
     transport = globalThis.fetch.bind(globalThis),
@@ -46,6 +48,14 @@ export class AppAbacus {
       !writeKey
     )
       throw new Error('Provide a write key and an HTTPS or localhost endpoint')
+    if (
+      release !== undefined &&
+      (typeof release !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9.+_() -]{0,47}$/.test(release))
+    )
+      throw Error('Invalid app release')
+    this.release = release
+    this.sdk = 'javascript/0.6.0'
+    this.uuid = uuid
     this.endpoint = url.href
     this.writeKey = writeKey
     this.storage = storage
@@ -73,6 +83,18 @@ export class AppAbacus {
     const task = this.serial.then(run, run)
     this.serial = task.catch(() => {})
     return task
+  }
+  observeActivity() {
+    const onActive = () => {
+      if (this.enabled && !document.hidden) this.active().catch(() => {})
+    }
+    onActive()
+    document.addEventListener('visibilitychange', onActive)
+    const timer = setInterval(onActive, 60000)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onActive)
+    }
   }
   active() {
     return this._record('active', '$active')
@@ -111,9 +133,9 @@ export class AppAbacus {
     return this._lock(async () => {
       if (!this.enabled || this.epoch !== epoch) return false
       const storage = this._storage()
-      const state = JSON.parse(storage.getItem(this.key) || 'null') ?? empty()
+      const state = JSON.parse((await storage.getItem(this.key)) || 'null') ?? empty()
       const save = () => storage.setItem(this.key, JSON.stringify(state))
-      const report = { event, id: crypto.randomUUID(), day: iso(time) }
+      const report = { event, id: this.uuid(), sdk: this.sdk, release: this.release, day: iso(time) }
       if (pairs) report.properties = pairs
       let changed = kind !== 'flush'
       if (kind === 'active') {
@@ -125,9 +147,14 @@ export class AppAbacus {
           const enrolled = state.firstDay !== undefined
           if (!enrolled) state.firstDay = state.active ? null : report.day
           report.gap = enrolled && state.active ? Math.min(30, daysBetween(report.day, state.active)) : 30
+          if (report.first) state.initialRelease = this.release
           const age = state.firstDay && daysBetween(report.day, state.firstDay)
           if ([1, 7, 30].includes(age)) report.retentionDay = age
-          if (age >= 30) state.firstDay = null
+          if (report.retentionDay) report.initialRelease = state.initialRelease
+          if (age >= 30) {
+            state.firstDay = null
+            delete state.initialRelease
+          }
           state.active = report.day
         }
       }
@@ -153,7 +180,7 @@ export class AppAbacus {
         if (state.outbox.length >= 1000)
           throw Error('Outbox full. Call flush() before recording more events.')
         state.outbox.push(report)
-        save()
+        await save()
       }
       while (state.outbox.length && epoch === this.epoch) {
         const head = state.outbox[0]
@@ -188,7 +215,7 @@ export class AppAbacus {
           delete state.steps[':' + head.event]
           state.outbox = state.outbox.filter((r) => r.event !== head.event)
         }
-        save()
+        await save()
         if (rejected) throw Error('Rejected report for ' + head.event + '. Check the event definition.')
       }
       return changed

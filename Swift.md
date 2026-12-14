@@ -5,13 +5,13 @@ Use one `AppAbacus` actor per app and environment. The package supports iOS 15+ 
 ## Install with Xcode
 
 1. In Xcode select **File → Add Package Dependencies**.
-2. Paste `https://github.com/Prof-SD/appabacus-sdk.git` and choose **Exact Version** `0.5.0`.
+2. Paste `https://github.com/Prof-SD/appabacus-sdk.git` and choose **Exact Version** `0.6.0`.
 3. Add the **AppAbacus** library to the app target. A downloaded package folder can also be added as a local package.
 
 For a Swift package manifest, add this entry to the package dependencies and the product to your target dependencies.
 
 ```swift
-.package(url: "https://github.com/Prof-SD/appabacus-sdk.git", exact: "0.5.0")
+.package(url: "https://github.com/Prof-SD/appabacus-sdk.git", exact: "0.6.0")
 ```
 
 ```swift
@@ -80,6 +80,12 @@ func completed(_ analytics: AppAbacus, dayNumber: Int, difficulty: String, bonus
 The same optional `properties:` argument works on `usageDay`, `increment` and `reach`. For a **Highest step** event you can send `try await analytics.reach("day_completed", step: dayNumber, goal: 7, properties: ["day": dayNumber])`. The SDK reports only new advances for progress events.
 
 Use JSON-compatible Swift values. For an existing JSON object, use `try AppAbacus.properties(json: jsonString)`. Keep the entire report within 4,096 characters and values within 32 nesting levels. No key setup is required. Select the event in **Overview → Property breakdown** to see counts per value. Values are visible in analytics and exports. Leave out private text, IDs, personal details and secrets.
+
+## Release comparisons and StoreKit
+
+Starting with SDK 0.6.0, enabled clients add the app's bundle version and build to reports when available. Pass `release: nil` to opt out or supply your own app-wide version string. In SwiftUI, attach `.appAbacusActivity(analytics)` to the root view for automatic activity and UTC rollover. Keep the explicit first `active()` call after permission if enabling while the scene is already active.
+
+After a successful new StoreKit purchase, `try await analytics.purchase("purchase_completed", result: result)` accepts a StoreKit verification result. It sends the product identifier on a count event for verified, non-revoked transactions only. Handle restores, renewals and transaction deduplication in your app. Keep entitlement checks and transaction finishing independent of analytics. For a funnel, advance its final step explicitly via `reach` after the purchase is verified.
 
 ## Audience and retention
 

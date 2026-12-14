@@ -4,9 +4,10 @@
 
 ## Integration
 
-- [Integration guide](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.5.0/README.md)
-- [Swift SDK](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.5.0/Swift.md)
-- [JavaScript SDK](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.5.0/JavaScript.md)
+- [Integration guide](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.6.0/README.md)
+- [Swift SDK](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.6.0/Swift.md)
+- [JavaScript SDK](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.6.0/JavaScript.md)
+- [Kotlin, Flutter and React Native](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.6.0/Mobile.md)
 - [Source and tagged releases](https://github.com/Prof-SD/appabacus-sdk)
 
 ## Event properties
@@ -15,7 +16,11 @@ Send optional JSON key/value pairs on custom events. Use track or count for occu
 
 ## Audience and retention
 
-Use SDK 0.5.0 or later. Keep the same namespace on upgrade. Enable only after permission. Call active() on foreground entry and if use spans UTC midnight. The SDK handles daily deduplication, new and returning installations, rolling 7-day and 30-day activity and Day 1, 7 and 30 retention. Custom events automatically count daily unique installations independently. Never add a user or device ID. Keep usage-day triggers tied to qualifying local days.
+Use SDK 0.6.0 or later. Keep the same namespace on upgrade. Enable only after permission. Call active() on foreground entry and if use spans UTC midnight. The SDK handles daily deduplication, new and returning installations, rolling 7-day and 30-day activity and Day 1, 7 and 30 retention. Custom events automatically count daily unique installations independently. Never add a user or device ID. Keep usage-day triggers tied to qualifying local days.
+
+## Funnels and releases
+
+Check whether a key is an ordered funnel before using reach. Start at one and never skip steps. Use the actual release label for comparisons, never an installation identifier. Verify delivery in the sandbox debugger.
 
 ## Configuration
 

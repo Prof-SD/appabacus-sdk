@@ -56,9 +56,12 @@ public actor AppAbacus {
         let event: String
         let day: String
         let id: UUID
+        var sdk: String? = "swift/0.6.0"
         var previous: UUID?
         var value: Int?
         var first: Bool?
+        var release: String?
+        var initialRelease: String?
         var gap: Int?
         var retentionDay: Int?
         var dailyFirst: Bool?
@@ -76,6 +79,7 @@ public actor AppAbacus {
         var activeDay: String?
         var measuredActivity: Bool?
         var firstActivity: String?
+        var initialRelease: String?
         var participated: [String: String]?
         var positions: [String: Position] = [:]
         var queue: [Report] = []
@@ -85,11 +89,13 @@ public actor AppAbacus {
     private let transport: @Sendable (Report) async throws -> Void
     private let clock: @Sendable () -> Date
     private var state: State
+    private let release: String?
     private var enabled = false
     private var sending: Task<Void, Error>?
     private var epoch = 0
 
-    public init(endpoint: URL, writeKey: String, namespace: String? = nil) throws {
+    public init(endpoint: URL, writeKey: String, namespace: String? = nil,
+                release: String? = AppAbacus.bundleRelease) throws {
         let loopback = ["localhost", "127.0.0.1"].contains(endpoint.host ?? "")
         guard (endpoint.scheme == "https" || (endpoint.scheme == "http" && loopback)),
               !writeKey.isEmpty else { throw Failure.invalidConfiguration }
@@ -109,7 +115,7 @@ public actor AppAbacus {
         configuration.timeoutIntervalForRequest = 10
         configuration.timeoutIntervalForResource = 15
         let client = URLSession(configuration: configuration, delegate: NoRedirect(), delegateQueue: nil)
-        try self.init(file: file, clock: { Date() }) { report in
+        try self.init(file: file, clock: { Date() }, release: release) { report in
             var request = URLRequest(url: endpoint)
             request.httpMethod = "POST"
             request.setValue(writeKey, forHTTPHeaderField: "X-Write-Key")
@@ -121,8 +127,19 @@ public actor AppAbacus {
         }
     }
 
-    init(file: URL, clock: @escaping @Sendable () -> Date,
+    public static var bundleRelease: String? {
+        guard let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String else { return nil }
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        let text = version + (build.map { " (" + $0 + ")" } ?? "")
+        return text.range(of: "^[a-zA-Z0-9][a-zA-Z0-9.+_() -]{0,47}$", options: .regularExpression) != nil ? text : nil
+    }
+
+    init(file: URL, clock: @escaping @Sendable () -> Date, release: String? = nil,
          transport: @escaping @Sendable (Report) async throws -> Void) throws {
+        if let release, release.range(of: "^[a-zA-Z0-9][a-zA-Z0-9.+_() -]{0,47}$", options: .regularExpression) == nil {
+            throw Failure.invalidConfiguration
+        }
+        self.release = release
         self.file = file
         self.transport = transport
         self.clock = clock
@@ -177,18 +194,18 @@ public actor AppAbacus {
         let day = utc(clock())
         if state.activeDay == nil || day > state.activeDay! {
             var next = state
-            var report = Report(event: "$active", day: day, id: UUID(), first: state.activeDay == nil)
+            var report = Report(event: "$active", day: day, id: UUID(), first: state.activeDay == nil, release: release)
             // Upgrades can join rolling counts without inventing a first-use date.
             if let previous = state.activeDay, state.measuredActivity == true {
                 report.gap = min(30, distance(previous, day))
             } else {
                 report.gap = 30
             }
-            if state.activeDay == nil { next.firstActivity = day }
+            if state.activeDay == nil { next.firstActivity = day; next.initialRelease = release }
             if let start = next.firstActivity {
                 let age = distance(start, day)
-                if [1, 7, 30].contains(age) { report.retentionDay = age }
-                if age >= 30 { next.firstActivity = nil }
+                if [1, 7, 30].contains(age) { report.retentionDay = age; report.initialRelease = next.initialRelease }
+                if age >= 30 { next.firstActivity = nil; next.initialRelease = nil }
             }
             next.measuredActivity = true
             next.queue.append(report)
@@ -227,7 +244,7 @@ public actor AppAbacus {
               step == nil || (1...goal).contains(step!) else { throw Failure.invalidEvent }
         let now = clock()
         var next = state
-        var report = Report(event: key, day: utc(now), id: UUID(), dailyFirst: false)
+        var report = Report(event: key, day: utc(now), id: UUID(), release: release, dailyFirst: false)
         if kind != "count" {
             var position = next.positions[key] ?? Position(kind: kind)
             guard position.kind == kind else { throw Failure.invalidEvent }
@@ -319,3 +336,42 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         completionHandler(nil)
     }
 }
+
+#if canImport(StoreKit)
+import StoreKit
+
+extension AppAbacus {
+    /// Call once after a verified new purchase. Does not finish a transaction or transmit its identifier.
+    public func purchase(_ key: String, result: VerificationResult<StoreKit.Transaction>) async throws {
+        guard case .verified(let transaction) = result, transaction.revocationDate == nil else { return }
+        try await count(key, properties: ["product": transaction.productID])
+    }
+}
+#endif
+
+#if canImport(SwiftUI)
+import SwiftUI
+
+@available(iOS 15.0, macOS 12.0, *)
+private struct ActivityModifier: ViewModifier {
+    @Environment(\.scenePhase) var phase
+    let analytics: AppAbacus
+    func body(content: Content) -> some View {
+        content.task(id: phase) {
+            guard phase == .active else { return }
+            while !Task.isCancelled {
+                try? await analytics.active()
+                do { try await Task.sleep(nanoseconds: 60_000_000_000) }
+                catch { break }
+            }
+        }
+    }
+}
+
+@available(iOS 15.0, macOS 12.0, *)
+extension View {
+    public func appAbacusActivity(_ analytics: AppAbacus) -> some View {
+        modifier(ActivityModifier(analytics: analytics))
+    }
+}
+#endif
