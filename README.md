@@ -12,7 +12,7 @@ For an agent implementing this, provide the target platform, the exact action th
 
 ## 2. Install one SDK
 
-**Swift** · In Xcode choose **File → Add Package Dependencies** and enter the URL below. Select version `0.4.0` and add the `AppAbacus` product to your app target.
+**Swift** · In Xcode choose **File → Add Package Dependencies** and enter the URL below. Select version `0.5.0` and add the `AppAbacus` product to your app target.
 
 ```text
 https://github.com/Prof-SD/appabacus-sdk.git
@@ -21,7 +21,7 @@ https://github.com/Prof-SD/appabacus-sdk.git
 **JavaScript** · Install `@prof-sd/appabacus` directly from the tagged GitHub release. For browser apps on another origin, the collector operator must allow your website origin.
 
 ```sh
-npm install https://github.com/Prof-SD/appabacus-sdk/archive/refs/tags/0.4.0.tar.gz
+npm install https://github.com/Prof-SD/appabacus-sdk/archive/refs/tags/0.5.0.tar.gz
 ```
 
 Follow the [Swift guide](Swift.md) or [JavaScript guide](JavaScript.md) for initialization and working examples. Use one SDK instance per app and environment.
@@ -87,6 +87,24 @@ Values can be JSON strings, numbers, booleans, null, arrays or objects. A numeri
 
 **Privacy** · Values are visible in reports, downloads and authorized agent analytics. Send broad categories. Omit identifiers, names, private text, health data and secrets. Avoid unique values such as timestamps. The collector cannot tell whether an arbitrary value is personal.
 
+## Audience and retention
+
+Keep the same namespace when updating to SDK 0.5.0. No event definitions or method signatures need to change. After permission, call `active()` on every activation and again if use continues across a UTC date boundary. The SDK handles same-day repeats. Custom events alone do not generate activity reports.
+
+Open **Audience** in the corresponding app and environment. All dates here use UTC. Usage-day progress still follows qualifying local dates.
+
+- **New and returning** splits daily active installations by whether this is the installation's first reported day. Opening the app several times today still counts once. A return requires activity on an earlier date.
+- **7-day and 30-day active** counts each installation once over the trailing window, including the selected day. The SDK reports the gap since the previous active day. This allows the collector to count only the first appearance inside each window.
+- **Events per active installation** divides all accepted custom reports that day by the number of active installations. It is unavailable on days with no activation reports.
+- **Retention** measures activity exactly 1, 7 or 30 UTC days after first activity. For example, an installation first active on May 1 qualifies for Day 7 on May 8. The rate becomes available on May 9. The selected range covers completed return dates through yesterday. Each rate divides total returns by eligible new installations.
+- **Event participation** counts each installation once per event per UTC day. Three reports of `workout_completed` from one installation mean three reports and one unique installation, even with different property values. Progress events count only when they advance. Daily unique counts cannot be added to get unique installations for a longer period.
+
+To compare daily returns across apps, open **All apps** and pick **Returning installs**. In **Dashboards**, choose **Returning installs** as a source or pick a custom event and select **Daily unique installs** as the chart type.
+
+Existing activity reports support the new and returning split. Older reports lack the additional signals needed for rolling activity, event participation and retention. An asterisk marks partial counts and a dash means unavailable. Participation averages use measured reports only. Only new installations with a known first activity date in 0.5.0 or later enter retention cohorts. Delayed delivery can revise prior dates.
+
+The SDK keeps the last activity date and latest accepted date per event locally. It also keeps the first activity date until the first activation at or after Day 30. The collector receives flags and day intervals alongside ordinary reports. It stores aggregate counts without a shared device identifier. The SDK does not call Apple's App Tracking Transparency API or read the advertising identifier. Review your app's own consent and disclosure requirements.
+
 ## Delivery and privacy
 
 Active installations are counted per UTC date. Usage days follow the local calendar. An installation can be counted again after a reinstall or reset. Keep personal information, advertising IDs, account IDs and health details out of events. The SDK sends only explicit reports and rotates event-specific receipts.
@@ -103,11 +121,14 @@ For a client without a supported SDK, send one JSON object to `POST https://dash
   "day": "YYYY-MM-DD",
   "id": "NEW_UUID_V4",
   "value": 1,
+  "dailyFirst": true,
   "properties": { "day": 1, "difficulty": "easy" }
 }
 ```
 
 - Progress reports use an integer `value`. Omit `previous` at the first step, then send the prior accepted UUID as `previous`. Submit in order. Usage days and action progress advance by one. Highest step can skip ahead. The caller deduplicates local days.
-- Event counts omit `value` and `previous`. Activity uses `event` set to `$active` and a boolean `first`, true on the first activation report only. Send at most one activity report per UTC day.
+- Event counts omit `value` and `previous`. For any custom event, optionally set `dailyFirst` to true on the first accepted report for that event on this UTC date and false on repeats. Serialize delivery and retain the same body on retries. Omit the field if unknown.
+- Activity uses `event` set to `$active` and a boolean `first`, true on the first activation report only. Send at most one activity report per UTC day.
+- On activity reports, set `gap` to the number of UTC dates since the last measured activity, capped at 30. Use 30 for the first measured report, including on upgrade. Set `first` to false for an existing installation. Include `retentionDay` only when exactly 1, 7 or 30 days have elapsed since known first activity. For example, a return one week after first activity, last active two days ago, uses `{"event":"$active","id":"NEW_UUID_V4","day":"YYYY-MM-DD","first":false,"gap":2,"retentionDay":7}`.
 - HTTP 200 indicates acceptance. A true `duplicate` means the report was already applied. A lost response can be retried with the same body. Reports expire after 30 days.
 - Check the key on 401, the browser origin on 403, and event configuration on 400, 404 or 410. A 409 indicates an invalid progress transition. Back off and retry on 429 or server errors. Keep custom fields inside the optional `properties` object. The top-level `day` is the UTC date. `properties.day` is your own variable.

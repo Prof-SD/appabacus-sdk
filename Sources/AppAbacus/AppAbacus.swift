@@ -59,6 +59,9 @@ public actor AppAbacus {
         var previous: UUID?
         var value: Int?
         var first: Bool?
+        var gap: Int?
+        var retentionDay: Int?
+        var dailyFirst: Bool?
         var properties: [String: PropertyValue]?
     }
 
@@ -71,6 +74,9 @@ public actor AppAbacus {
 
     private struct State: Codable {
         var activeDay: String?
+        var measuredActivity: Bool?
+        var firstActivity: String?
+        var participated: [String: String]?
         var positions: [String: Position] = [:]
         var queue: [Report] = []
     }
@@ -157,13 +163,35 @@ public actor AppAbacus {
         date(now, zone: TimeZone(secondsFromGMT: 0)!)
     }
 
+    private func distance(_ start: String, _ end: String) -> Int {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate]
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        guard let a = formatter.date(from: start), let b = formatter.date(from: end) else { return 31 }
+        return Int(b.timeIntervalSince(a) / 86400)
+    }
+
     /// Call on activation. This also retries pending offline reports.
     public func active() async throws {
         guard enabled else { return }
         let day = utc(clock())
         if state.activeDay == nil || day > state.activeDay! {
             var next = state
-            next.queue.append(Report(event: "$active", day: day, id: UUID(), first: state.activeDay == nil))
+            var report = Report(event: "$active", day: day, id: UUID(), first: state.activeDay == nil)
+            // Upgrades can join rolling counts without inventing a first-use date.
+            if let previous = state.activeDay, state.measuredActivity == true {
+                report.gap = min(30, distance(previous, day))
+            } else {
+                report.gap = 30
+            }
+            if state.activeDay == nil { next.firstActivity = day }
+            if let start = next.firstActivity {
+                let age = distance(start, day)
+                if [1, 7, 30].contains(age) { report.retentionDay = age }
+                if age >= 30 { next.firstActivity = nil }
+            }
+            next.measuredActivity = true
+            next.queue.append(report)
             next.activeDay = day
             try save(next)
         }
@@ -199,7 +227,7 @@ public actor AppAbacus {
               step == nil || (1...goal).contains(step!) else { throw Failure.invalidEvent }
         let now = clock()
         var next = state
-        var report = Report(event: key, day: utc(now), id: UUID())
+        var report = Report(event: key, day: utc(now), id: UUID(), dailyFirst: false)
         if kind != "count" {
             var position = next.positions[key] ?? Position(kind: kind)
             guard position.kind == kind else { throw Failure.invalidEvent }
@@ -253,8 +281,11 @@ public actor AppAbacus {
             try Task.checkCancellation()
             let expired = head.day < utc(clock().addingTimeInterval(-30 * 86400))
             var dropChain = expired
+            var outgoing = head
             if !expired {
-                do { try await transport(head) }
+                // Only successful earlier deliveries can consume this UTC day's first report.
+                if head.dailyFirst != nil { outgoing.dailyFirst = (state.participated?[head.event] ?? "") < head.day }
+                do { try await transport(outgoing) }
                 catch Failure.rejected(let code) where [400, 404, 409, 410].contains(code) {
                     dropChain = true
                 }
@@ -271,6 +302,10 @@ public actor AppAbacus {
                 try save(next)
                 if !expired { throw Failure.invalidEvent }
             } else {
+                if outgoing.dailyFirst == true {
+                    if next.participated == nil { next.participated = [:] }
+                    next.participated?[head.event] = head.day
+                }
                 try save(next)
             }
         }

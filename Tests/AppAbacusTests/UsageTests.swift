@@ -56,6 +56,56 @@ final class UsageTests: XCTestCase {
         XCTAssertEqual(final.count,7)
     }
 
+    func testAnonymousActivityAndParticipation() async throws {
+        var kit = try make()
+        await kit.enable()
+        try await kit.active()
+        try await kit.active()
+        try await kit.track("workout")
+        kit = try make()
+        await kit.enable()
+        try await kit.track("workout")
+        try await kit.count("other")
+        clock.add(1)
+        try await kit.active()
+        try await kit.track("workout")
+        clock.add(6)
+        try await kit.active()
+        clock.add(23)
+        try await kit.active()
+        clock.add(32)
+        try await kit.active()
+        let reports = await collector.reports
+        let activity = reports.filter { $0.event == "$active" }
+        XCTAssertEqual(activity.compactMap(\.first), [true, false, false, false, false])
+        XCTAssertEqual(activity.compactMap(\.gap), [30, 1, 6, 23, 30])
+        XCTAssertEqual(activity.compactMap(\.retentionDay), [1, 7, 30])
+        XCTAssertEqual(reports.compactMap(\.dailyFirst), [true, false, true, true])
+        try await kit.disable()
+        await kit.enable()
+        try await kit.active()
+        let fresh = await collector.reports.last
+        XCTAssertEqual(fresh?.first, true)
+    }
+
+    func testLegacyStateDoesNotInventFirstUse() async throws {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate]
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        let yesterday = formatter.string(from: clock.now().addingTimeInterval(-86400))
+        let prior = #"{"activeDay":"\#(yesterday)","positions":{},"queue":[]}"#
+        try Data(prior.utf8).write(to: file)
+        let kit = try make()
+        await kit.enable()
+        try await kit.active()
+        clock.add(1)
+        try await kit.active()
+        let reports = await collector.reports
+        XCTAssertEqual(reports.compactMap(\.first), [false, false])
+        XCTAssertEqual(reports.compactMap(\.gap), [30, 1])
+        XCTAssertTrue(reports.compactMap(\.retentionDay).isEmpty)
+    }
+
     func testGoalAndIndependentEvents() async throws {
         let kit = try make()
         await kit.enable()

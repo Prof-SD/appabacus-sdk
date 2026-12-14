@@ -5,7 +5,7 @@ The browser SDK is an ES module with TypeScript declarations and no runtime depe
 ## Install with npm
 
 ```sh
-npm install https://github.com/Prof-SD/appabacus-sdk/archive/refs/tags/0.4.0.tar.gz
+npm install https://github.com/Prof-SD/appabacus-sdk/archive/refs/tags/0.5.0.tar.gz
 ```
 
 This installs the tagged GitHub release. Import the package by its name in your bundled web app. For a browser without a bundler, download `appabacus.mjs` from **Setup & keys**, serve it from your own site, and use `import { AppAbacus } from './appabacus.mjs'` instead.
@@ -66,6 +66,14 @@ export async function completed(dayNumber, difficulty, bonus) {
 For a **Highest step** event, use `await analytics.reach('day_completed', dayNumber, 7, { day: dayNumber })`. The SDK includes properties on `reach`, `increment` and `usageDay` only when progress advances.
 
 Use nonempty keys and JSON-compatible values. Keep the whole report within 4,096 characters and values within 32 nesting levels. No key setup is required. Select the event in **Overview → Property breakdown** to see counts per value. Values are visible in analytics and exports. Leave out private text, IDs, personal details and secrets.
+
+## Audience and retention
+
+SDK 0.5.0 adds daily participation for each event. For example, three calls to `track` for the same event on one installation today add three reports and one unique installation. Properties keep their usual report counts.
+
+Call `active()` on each activation and if a session continues into another UTC date. Repeated calls on one UTC day count once. **Audience** shows new and returning installations, rolling 7-day and 30-day activity and returns exactly 1, 7 or 30 UTC days after first activity. Usage-day progress still follows qualifying local dates.
+
+Keep the same namespace when upgrading. Measurements use local dates and flags without a shared device identifier. First-use retention starts with new installations using 0.5.0 or later. Clearing local data or reinstalling can count the same person again.
 
 ## Retry and withdrawal
 

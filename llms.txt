@@ -4,14 +4,18 @@
 
 ## Integration
 
-- [Integration guide](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.4.0/README.md)
-- [Swift SDK](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.4.0/Swift.md)
-- [JavaScript SDK](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.4.0/JavaScript.md)
+- [Integration guide](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.5.0/README.md)
+- [Swift SDK](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.5.0/Swift.md)
+- [JavaScript SDK](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.5.0/JavaScript.md)
 - [Source and tagged releases](https://github.com/Prof-SD/appabacus-sdk)
 
 ## Event properties
 
 Send optional JSON key/value pairs on custom events. Use track or count for occurrences. Progress events accept properties on each new step. New keys appear automatically in the dashboard. Use actual app values, avoid personal data and see the integration guide for examples.
+
+## Audience and retention
+
+Use SDK 0.5.0 or later. Keep the same namespace on upgrade. Enable only after permission. Call active() on foreground entry and if use spans UTC midnight. The SDK handles daily deduplication, new and returning installations, rolling 7-day and 30-day activity and Day 1, 7 and 30 retention. Custom events automatically count daily unique installations independently. Never add a user or device ID. Keep usage-day triggers tied to qualifying local days.
 
 ## Configuration
 

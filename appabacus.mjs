@@ -2,6 +2,7 @@
 const iso = (date) => date.toISOString().slice(0, 10)
 const localDay = (date) => [date.getFullYear(), date.getMonth() + 1, date.getDate()].join('-')
 const empty = () => ({ steps: {}, outbox: [] })
+const daysBetween = (day, previous) => (Date.parse(day) - Date.parse(previous)) / 86400000
 
 // Capture a JSON snapshot before the first await so retries cannot see caller mutations.
 function snapshot(properties) {
@@ -118,7 +119,17 @@ export class AppAbacus {
       if (kind === 'active') {
         changed = !state.active || state.active < report.day
         report.first = !state.active
-        if (changed) state.active = report.day
+        if (changed) {
+          // A 0.4 upgrade knows the last day but has no reliable first day.
+          // Start a new measurement window without counting a new install.
+          const enrolled = state.firstDay !== undefined
+          if (!enrolled) state.firstDay = state.active ? null : report.day
+          report.gap = enrolled && state.active ? Math.min(30, daysBetween(report.day, state.active)) : 30
+          const age = state.firstDay && daysBetween(report.day, state.firstDay)
+          if ([1, 7, 30].includes(age)) report.retentionDay = age
+          if (age >= 30) state.firstDay = null
+          state.active = report.day
+        }
       }
       if (progress) {
         const slot = ':' + event
@@ -135,6 +146,9 @@ export class AppAbacus {
         }
       }
       if (changed) {
+        // Reserve space in the payload. Finalize against acknowledged deliveries
+        // in queue order so a rejected first attempt doesn't lose a participant.
+        if (kind !== 'active') report.dailyFirst = false
         if (pairs && JSON.stringify(report).length > 4096) throw Error('Reports must fit in 4,096 characters')
         if (state.outbox.length >= 1000)
           throw Error('Outbox full. Call flush() before recording more events.')
@@ -145,7 +159,9 @@ export class AppAbacus {
         const head = state.outbox[0]
         const expired = head.day < iso(new Date(time.getTime() - 30 * 86400000))
         let rejected = false
+        const slot = ':' + head.event
         if (!expired) {
+          if (head.dailyFirst !== undefined) head.dailyFirst = (state.participated?.[slot] ?? '') < head.day
           this.controller = new AbortController()
           const timer = setTimeout(() => this.controller.abort(), 12000)
           try {
@@ -167,6 +183,7 @@ export class AppAbacus {
         }
         if (epoch !== this.epoch) return false
         state.outbox.shift()
+        if (!expired && !rejected && head.dailyFirst) (state.participated ??= {})[slot] = head.day
         if ((expired || rejected) && head.value) {
           delete state.steps[':' + head.event]
           state.outbox = state.outbox.filter((r) => r.event !== head.event)
