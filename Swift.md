@@ -4,14 +4,14 @@ Use one `AppAbacus` actor for the lifetime of the app. The package supports iOS 
 
 ## Install with Xcode
 
-In Xcode choose **File → Add Package Dependencies** and enter `https://github.com/Prof-SD/appabacus-sdk.git`. Select Swift SDK 0.7.0 or later and add **AppAbacus** to your app target. This version supports both automatic and fixed environments.
+In Xcode choose **File → Add Package Dependencies** and enter `https://github.com/App-Abacus/appabacus-sdk.git`. Select Swift SDK 0.7.0 or later and add **AppAbacus** to your app target. This version supports both automatic and fixed environments.
 
 For a local installation, download **Swift package** from **Setup & keys**, unzip it and use **Add Local** to select the folder containing `Package.swift`.
 
 For a Swift package manifest, include these entries in your package and target dependencies.
 
 ```swift
-.package(url: "https://github.com/Prof-SD/appabacus-sdk.git", exact: "0.7.0")
+.package(url: "https://github.com/App-Abacus/appabacus-sdk.git", exact: "0.7.0")
 ```
 
 ```swift

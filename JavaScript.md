@@ -5,7 +5,7 @@ The browser SDK is an ES module with TypeScript declarations and no runtime depe
 ## Install with npm
 
 ```sh
-npm install https://github.com/Prof-SD/appabacus-sdk/archive/refs/tags/0.6.0.tar.gz
+npm install https://github.com/App-Abacus/appabacus-sdk/archive/refs/tags/0.6.0.tar.gz
 ```
 
 This installs the tagged GitHub release. Import the package by its name in your bundled web app. For a browser without a bundler, download `appabacus.mjs` from **Setup & keys**, serve it from your own site, and use `import { AppAbacus } from './appabacus.mjs'` instead.

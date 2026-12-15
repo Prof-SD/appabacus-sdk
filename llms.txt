@@ -4,11 +4,11 @@
 
 ## Integration
 
-- [Integration guide](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.7.0/README.md)
-- [Swift SDK](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.7.0/Swift.md)
-- [JavaScript SDK](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.6.0/JavaScript.md)
-- [Kotlin, Flutter and React Native](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.6.0/Mobile.md)
-- [Source and tagged releases](https://github.com/Prof-SD/appabacus-sdk)
+- [Integration guide](https://raw.githubusercontent.com/App-Abacus/appabacus-sdk/0.7.0/README.md)
+- [Swift SDK](https://raw.githubusercontent.com/App-Abacus/appabacus-sdk/0.7.0/Swift.md)
+- [JavaScript SDK](https://raw.githubusercontent.com/App-Abacus/appabacus-sdk/0.6.0/JavaScript.md)
+- [Kotlin, Flutter and React Native](https://raw.githubusercontent.com/App-Abacus/appabacus-sdk/0.6.0/Mobile.md)
+- [Source and tagged releases](https://github.com/App-Abacus/appabacus-sdk)
 
 ## Event properties
 

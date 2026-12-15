@@ -17,13 +17,13 @@ For Swift integrations through MCP, follow `swiftSetup` in `get_sdk_config` for 
 **Swift** · In Xcode choose **File → Add Package Dependencies**, enter the URL below and select version `0.7.0` or later. Add the `AppAbacus` product to your app target. The [Swift guide](Swift.md) shows both initializers and the local package option.
 
 ```text
-https://github.com/Prof-SD/appabacus-sdk.git
+https://github.com/App-Abacus/appabacus-sdk.git
 ```
 
 **JavaScript** · Install `@prof-sd/appabacus` directly from the tagged GitHub release. For browser apps on another origin, the collector operator must allow your website origin.
 
 ```sh
-npm install https://github.com/Prof-SD/appabacus-sdk/archive/refs/tags/0.6.0.tar.gz
+npm install https://github.com/App-Abacus/appabacus-sdk/archive/refs/tags/0.6.0.tar.gz
 ```
 
 For Kotlin, Flutter or React Native see the [mobile guide](Mobile.md). Follow the [Swift guide](Swift.md) or [JavaScript guide](JavaScript.md) for initialization and working examples. Use one SDK instance per app and environment.

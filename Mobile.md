@@ -4,7 +4,7 @@ Use a separate client for each app and environment. Set your endpoint to `https:
 
 ## Kotlin for Android
 
-Use Android API 26 or later and add the Internet permission to the application manifest. Add the [Kotlin source](https://raw.githubusercontent.com/Prof-SD/appabacus-sdk/0.6.0/kotlin-sdk/AppAbacus.kt) to your app module under `src/main/java/xyz/appabacus/`. This source distribution uses Android's built-in org.json and java.time. Keep the file private, dedicated to this namespace and excluded from backups. Calls are synchronous. Run them on a worker thread, never the UI thread.
+Use Android API 26 or later and add the Internet permission to the application manifest. Add the [Kotlin source](https://raw.githubusercontent.com/App-Abacus/appabacus-sdk/0.6.0/kotlin-sdk/AppAbacus.kt) to your app module under `src/main/java/xyz/appabacus/`. This source distribution uses Android's built-in org.json and java.time. Keep the file private, dedicated to this namespace and excluded from backups. Calls are synchronous. Run them on a worker thread, never the UI thread.
 
 ```kotlin
 import xyz.appabacus.AppAbacus
@@ -30,7 +30,7 @@ Add the Git dependency to pubspec.yaml and run `flutter pub get`. This client us
 dependencies:
   appabacus:
     git:
-      url: https://github.com/Prof-SD/appabacus-sdk.git
+      url: https://github.com/App-Abacus/appabacus-sdk.git
       ref: "0.6.0"
       path: flutter-sdk
 ```
@@ -54,7 +54,7 @@ await analytics.reach('upgrade_path', 1, 3);
 Install the same tagged npm archive as the browser SDK. Provide your app's asynchronous string storage, a cryptographically random UUID v4 function, and AppState. The following example uses AsyncStorage and Expo Crypto. Provide a modern URL implementation and fetch with AbortController.
 
 ```sh
-npm install https://github.com/Prof-SD/appabacus-sdk/archive/refs/tags/0.6.0.tar.gz
+npm install https://github.com/App-Abacus/appabacus-sdk/archive/refs/tags/0.6.0.tar.gz
 npx expo install @react-native-async-storage/async-storage expo-crypto
 ```
 
