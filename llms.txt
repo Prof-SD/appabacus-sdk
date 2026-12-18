@@ -4,8 +4,8 @@
 
 ## Integration
 
-- [Integration guide](https://raw.githubusercontent.com/App-Abacus/appabacus-sdk/0.7.0/README.md)
-- [Swift SDK](https://raw.githubusercontent.com/App-Abacus/appabacus-sdk/0.7.0/Swift.md)
+- [Integration guide](https://raw.githubusercontent.com/App-Abacus/appabacus-sdk/0.8.0/README.md)
+- [Swift SDK](https://raw.githubusercontent.com/App-Abacus/appabacus-sdk/0.8.0/Swift.md)
 - [JavaScript SDK](https://raw.githubusercontent.com/App-Abacus/appabacus-sdk/0.6.0/JavaScript.md)
 - [Kotlin, Flutter and React Native](https://raw.githubusercontent.com/App-Abacus/appabacus-sdk/0.6.0/Mobile.md)
 - [Source and tagged releases](https://github.com/App-Abacus/appabacus-sdk)
@@ -16,7 +16,7 @@ Send optional JSON key/value pairs on custom events. Use track or count for occu
 
 ## Audience and retention
 
-Use SDK 0.6.0 or later. Keep the same namespace on upgrade. Enable only after permission. Call active() on foreground entry and if use spans UTC midnight. The SDK handles daily deduplication, new and returning installations, rolling 7-day and 30-day activity and Day 1, 7 and 30 retention. Custom events automatically count daily unique installations independently. Never add a user or device ID. Keep usage-day triggers tied to qualifying local days.
+Swift 0.8.0 uses swiftSetup.usagePolicy. Supply both host rules, defaulting to .unknown. Require opt-in unless both allow opt-out. Either .disabled blocks reporting. Migrate prior choices and attach .appAbacusUsage(analytics) and AppAbacusUsageSettings(analytics). Only allowlisted counts and activity are basic usage. Verify separate detailed opt-in for progress and properties in Sandbox. Keep namespaces stable. Enable manual clients only after permission. Call active() on foreground entry and if use spans UTC midnight. The SDK handles daily deduplication, new and returning installations, rolling 7-day and 30-day activity and Day 1, 7 and 30 retention. Custom events automatically count daily unique installations independently. Never add a user or device ID. Keep usage-day triggers tied to qualifying local days.
 
 ## Funnels and releases
 
@@ -24,6 +24,8 @@ Check whether a key is an ordered funnel before using reach. Start at one and ne
 
 ## Configuration
 
-Swift defaults to Automatic (both keys). Follow swiftSetup in list_apps and get_sdk_config for the bundled Swift SDK 0.7.0, download and initializer. Use the app ID and references to both permanent keys from the owner's build settings. Leave placeholders for missing values. Development, TestFlight and unknown installs use Sandbox. App Store installs use Live. Use temporary agent keys only for fixed Sandbox verification. Never ship them.
+For Apple apps, including Flutter and React Native on iOS, show the developer the swiftSetup.applePrivacy checklist from list_apps or get_sdk_config. Summarize actual reports, consent controls, the privacy policy, App Store Connect disclosures, ATT and the Xcode privacy report. Identify missing or untested items. Leave policy decisions and submission to the publisher.
+
+Swift defaults to Automatic (both keys). Follow swiftSetup in list_apps and get_sdk_config for the bundled Swift SDK 0.8.0, download and initializer. Use the app ID and both permanent keys from private build settings. For missing keys, check list_apps.permissions.configureProduction and follow productionSetup to use prepare_production_config. If disabled, direct the owner to AI agents → Edit access → Configure production builds. Never ask for keys in chat. Development, TestFlight and unknown installs use Sandbox. App Store installs use Live. Use temporary agent keys only for fixed Sandbox verification. Never ship them.
 
 Use the endpoint, namespace and sandbox write key supplied by the developer for their app. The dashboard provides these in Setup & keys. Do not use Google credentials for reporting. Keep player identity, email addresses and personal data out of analytics events. Start with sandbox reports. Use the live environment only when the developer requests it.

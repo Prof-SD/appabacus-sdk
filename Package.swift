@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.iOS(.v15), .macOS(.v12)],
     products: [.library(name: "AppAbacus", targets: ["AppAbacus"])],
     targets: [
-        .target(name: "AppAbacus"),
+        .target(name: "AppAbacus", resources: [.process("PrivacyInfo.xcprivacy")]),
         .testTarget(name: "AppAbacusTests", dependencies: ["AppAbacus"])
     ]
 )

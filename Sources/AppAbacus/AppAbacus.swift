@@ -65,7 +65,7 @@ public actor AppAbacus {
         let event: String
         let day: String
         let id: UUID
-        var sdk: String? = "swift/0.7.0"
+        var sdk: String? = "swift/0.8.0"
         var previous: UUID?
         var value: Int?
         var first: Bool?
@@ -101,18 +101,23 @@ public actor AppAbacus {
     private var state: State
     private let release: String?
     private var enabled = false
+    private var usage: UsageControl?
+    private var usageObservers: [UUID: AsyncStream<UsageStatus>.Continuation] = [:]
     private var sending: Task<Void, Error>?
     private var epoch = 0
 
     /// Resolve the installation once per launch. Only App Store installs use Live.
     public init(endpoint: URL, appID: String, sandboxWriteKey: String, liveWriteKey: String,
-                release: String? = AppAbacus.bundleRelease) async throws {
+                release: String? = AppAbacus.bundleRelease, usagePolicy: UsagePolicy? = nil,
+                previousChoice: Bool? = nil) async throws {
         try self.init(endpoint: endpoint, appID: appID, sandboxWriteKey: sandboxWriteKey,
-                      liveWriteKey: liveWriteKey, release: release, environment: await Environment.current())
+                      liveWriteKey: liveWriteKey, release: release, environment: await Environment.current(),
+                      usagePolicy: usagePolicy, previousChoice: previousChoice)
     }
 
     init(endpoint: URL, appID: String, sandboxWriteKey: String, liveWriteKey: String,
-         release: String?, environment: Environment) throws {
+         release: String?, environment: Environment, usagePolicy: UsagePolicy? = nil,
+         previousChoice: Bool? = nil) throws {
         // Catch reversed keys and temporary agent credentials before opening either queue.
         guard !appID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               sandboxWriteKey.hasPrefix("tk_test_"), liveWriteKey.hasPrefix("tk_live_") else {
@@ -121,18 +126,28 @@ public actor AppAbacus {
         let live = environment == .live
         try self.init(endpoint: endpoint, writeKey: live ? liveWriteKey : sandboxWriteKey,
                       namespace: appID + "-" + environment.rawValue, release: release,
-                      alternateNamespace: appID + (live ? "-sandbox" : "-live"))
+                      alternateNamespace: appID + (live ? "-sandbox" : "-live"),
+                      preferenceNamespace: appID, usagePolicy: usagePolicy, previousChoice: previousChoice)
     }
 
     /// Pin this client to a single environment, including for sandbox-only integrations.
     public init(endpoint: URL, writeKey: String, namespace: String? = nil,
-                release: String? = AppAbacus.bundleRelease) throws {
-        try self.init(endpoint: endpoint, writeKey: writeKey, namespace: namespace ?? writeKey,
-                      release: release, alternateNamespace: nil)
+                release: String? = AppAbacus.bundleRelease, usagePolicy: UsagePolicy? = nil,
+                previousChoice: Bool? = nil) throws {
+        // Managed choices must survive write-key rotation. The dashboard uses <appID>-<environment>.
+        if usagePolicy != nil && (namespace ?? "").isEmpty { throw Failure.invalidConfiguration }
+        let name = namespace ?? writeKey
+        let suffix = ["-sandbox", "-live"].first { name.hasSuffix($0) }
+        let base = suffix.map { String(name.dropLast($0.count)) } ?? name
+        let alternate = suffix.map { base + ($0 == "-live" ? "-sandbox" : "-live") }
+        try self.init(endpoint: endpoint, writeKey: writeKey, namespace: name,
+                      release: release, alternateNamespace: usagePolicy == nil ? nil : alternate, preferenceNamespace: base,
+                      usagePolicy: usagePolicy, previousChoice: previousChoice)
     }
 
     private init(endpoint: URL, writeKey: String, namespace: String, release: String?,
-                 alternateNamespace: String?) throws {
+                 alternateNamespace: String?, preferenceNamespace: String, usagePolicy: UsagePolicy?,
+                 previousChoice: Bool?) throws {
         let loopback = ["localhost", "127.0.0.1"].contains(endpoint.host ?? "")
         guard (endpoint.scheme == "https" || (endpoint.scheme == "http" && loopback)),
               !writeKey.isEmpty else { throw Failure.invalidConfiguration }
@@ -155,7 +170,9 @@ public actor AppAbacus {
         configuration.timeoutIntervalForResource = 15
         let client = URLSession(configuration: configuration, delegate: NoRedirect(), delegateQueue: nil)
         try self.init(file: stateFile(namespace), clock: { Date() }, release: release,
-                      alternateFile: alternateNamespace.map(stateFile)) { report in
+                      alternateFile: alternateNamespace.map(stateFile), usagePolicy: usagePolicy,
+                      preferenceFile: stateFile(preferenceNamespace).appendingPathExtension("usage"),
+                      previousChoice: previousChoice) { report in
             var request = URLRequest(url: endpoint)
             request.httpMethod = "POST"
             request.setValue(writeKey, forHTTPHeaderField: "X-Write-Key")
@@ -175,38 +192,154 @@ public actor AppAbacus {
     }
 
     init(file: URL, clock: @escaping @Sendable () -> Date, release: String? = nil, alternateFile: URL? = nil,
+         usagePolicy: UsagePolicy? = nil, preferenceFile: URL? = nil, previousChoice: Bool? = nil,
          transport: @escaping @Sendable (Report) async throws -> Void) throws {
         if let release, release.range(of: "^[a-zA-Z0-9][a-zA-Z0-9.+_() -]{0,47}$", options: .regularExpression) == nil {
             throw Failure.invalidConfiguration
         }
         self.release = release
         self.file = file
-        self.alternateFile = alternateFile
         self.transport = transport
         self.clock = clock
-        if FileManager.default.fileExists(atPath: file.path) {
+        let preferences = preferenceFile ?? file.appendingPathExtension("usage")
+        let managed = FileManager.default.fileExists(atPath: preferences.path)
+        // Never reopen a managed namespace as an unrestricted legacy client.
+        guard !managed || usagePolicy != nil, previousChoice == nil || usagePolicy != nil else {
+            throw Failure.invalidConfiguration
+        }
+        self.alternateFile = alternateFile
+        if let policy = usagePolicy {
+            var control = try UsageControl(file: preferences, policy: policy, previousChoice: previousChoice)
+            let saved = control.preferences
+            if control.reconcile(policy) || !managed {
+                // Old manual queues can contain properties or progress outside the new scope.
+                try Self.removeReports(file, alternateFile)
+            }
+            if !managed || saved != control.preferences { try control.save() }
+            self.usage = control
+            self.enabled = control.status.isEnabled
+        }
+        let shouldLoad = enabled || usagePolicy == nil
+        if shouldLoad && FileManager.default.fileExists(atPath: file.path) {
             self.state = try JSONDecoder().decode(State.self, from: Data(contentsOf: file))
         } else {
             self.state = State()
         }
     }
 
-    public func enable() { enabled = true }
+    /// Legacy clients only. A policy-managed installation requires an explicit user choice.
+    public func enable() {
+        if usage == nil { enabled = true }
+    }
+
+    public var usageStatus: UsageStatus? { usage?.status }
+
+    public func usageUpdates() -> AsyncStream<UsageStatus> {
+        let id = UUID()
+        return AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            guard let status = usage?.status else { continuation.finish(); return }
+            usageObservers[id] = continuation
+            continuation.yield(status)
+            continuation.onTermination = { [weak self] _ in
+                Task { await self?.removeObserver(id) }
+            }
+        }
+    }
+
+    private func removeObserver(_ id: UUID) { usageObservers[id] = nil }
+
+    /// Re-evaluate before reporting if the host's policy changes during the session.
+    public func updateUsagePolicy(_ policy: UsagePolicy) throws {
+        guard var next = usage else { throw Failure.invalidConfiguration }
+        let clear = next.reconcile(policy)
+        try apply(next, clear: clear)
+    }
+
+    /// Call only in response to a user decision. Automatic reporting never creates an opt-in.
+    public func setUsageEnabled(_ value: Bool) throws {
+        guard var next = usage, !value || next.policy.rule != .disabled else { throw Failure.invalidConfiguration }
+        next.preferences.choice = value
+        if !value { next.preferences.details = false }
+        try apply(next, clear: !value)
+    }
+
+    public func setDetailedReportsEnabled(_ value: Bool) throws {
+        guard var next = usage, next.status.isEnabled, next.policy.offersDetails else {
+            throw Failure.invalidConfiguration
+        }
+        guard next.preferences.details != value else { return }
+        next.preferences.details = value
+        try apply(next, clear: !value)
+    }
+
+    /// Acknowledging the automatic notice is not affirmative permission.
+    public func dismissUsageNotice() throws {
+        guard var next = usage, next.status.mode == .automatic else { return }
+        next.preferences.noticeSeen = true
+        try apply(next, clear: false)
+    }
+
+    private func apply(_ next: UsageControl, clear: Bool) throws {
+        // Withdrawing detail access must not count a second active installation today.
+        var basic: State?
+        if clear, next.status.isEnabled, let current = usage, current.status.includesDetails,
+           current.policy.version == next.policy.version, current.policy.countEvents == next.policy.countEvents {
+            basic = State(activeDay: state.activeDay, measuredActivity: state.measuredActivity,
+                          firstActivity: state.firstActivity,
+                          participated: state.participated?.filter { next.policy.countEvents.contains($0.key) })
+        }
+        if clear { stop() }
+        do {
+            // Persist a denial before cleanup. A restart must never replay a withdrawn queue.
+            if next.status.isEnabled && clear {
+                try Self.removeReports(file, alternateFile)
+                if let basic { try save(basic) }
+            }
+            try next.save()
+            usage = next
+            if !next.status.isEnabled { try Self.removeReports(file, alternateFile) }
+            enabled = next.status.isEnabled
+        } catch {
+            if clear {
+                var stopped = next
+                stopped.preferences.choice = false
+                stopped.preferences.details = false
+                usage = stopped
+                try? stopped.save()
+                try? Self.removeReports(file, alternateFile)
+                for observer in usageObservers.values { observer.yield(stopped.status) }
+            }
+            throw error
+        }
+        for observer in usageObservers.values { observer.yield(next.status) }
+    }
 
     /// Stop sending. Pending event chains cannot safely resume from an unsent receipt.
     public func disable() throws {
+        if usage != nil { try setUsageEnabled(false); return }
+        stop()
+        try Self.removeReports(file, alternateFile)
+    }
+
+    private func stop() {
         enabled = false
         epoch += 1
         sending?.cancel()
         sending = nil
         state = State()
-        // Consent withdrawal also clears pending reports from a previous installation channel.
-        for url in [file, alternateFile].compactMap({ $0 }) {
-            if FileManager.default.fileExists(atPath: url.path) {
-                try FileManager.default.removeItem(at: url)
-            }
-        }
     }
+
+    private static func removeReports(_ file: URL, _ alternateFile: URL?) throws {
+        var failure: Error?
+        for url in [file, alternateFile].compactMap({ $0 }) {
+            do { try FileManager.default.removeItem(at: url) }
+            catch CocoaError.fileNoSuchFile { continue }
+            catch { failure = error }
+        }
+        if let failure { throw failure }
+    }
+
+    private var detailed: Bool { usage?.status.includesDetails ?? true }
 
     private func save(_ next: State) throws {
         try JSONEncoder().encode(next).write(to: file, options: .atomic)
@@ -238,14 +371,15 @@ public actor AppAbacus {
         let day = utc(clock())
         if state.activeDay == nil || day > state.activeDay! {
             var next = state
-            var report = Report(event: "$active", day: day, id: UUID(), first: state.activeDay == nil, release: release)
+            let version = detailed ? release : nil
+            var report = Report(event: "$active", day: day, id: UUID(), first: state.activeDay == nil, release: version)
             // Upgrades can join rolling counts without inventing a first-use date.
             if let previous = state.activeDay, state.measuredActivity == true {
                 report.gap = min(30, distance(previous, day))
             } else {
                 report.gap = 30
             }
-            if state.activeDay == nil { next.firstActivity = day; next.initialRelease = release }
+            if state.activeDay == nil { next.firstActivity = day; next.initialRelease = version }
             if let start = next.firstActivity {
                 let age = distance(start, day)
                 if [1, 7, 30].contains(age) { report.retentionDay = age; report.initialRelease = next.initialRelease }
@@ -283,12 +417,15 @@ public actor AppAbacus {
     private func record(_ key: String, kind: String, goal: Int, step: Int? = nil,
                         properties: Properties) async throws {
         guard enabled else { return }
+        if !detailed {
+            guard kind == "count", usage?.policy.countEvents.contains(key) == true else { return }
+        }
         guard key.range(of: "^[a-z][a-z0-9_]{0,47}$", options: .regularExpression) != nil,
               kind == "count" || (2...1000).contains(goal),
               step == nil || (1...goal).contains(step!) else { throw Failure.invalidEvent }
         let now = clock()
         var next = state
-        var report = Report(event: key, day: utc(now), id: UUID(), release: release, dailyFirst: false)
+        var report = Report(event: key, day: utc(now), id: UUID(), release: detailed ? release : nil, dailyFirst: false)
         if kind != "count" {
             var position = next.positions[key] ?? Position(kind: kind)
             guard position.kind == kind else { throw Failure.invalidEvent }
@@ -304,7 +441,7 @@ public actor AppAbacus {
             position.ticket = report.id
             next.positions[key] = position
         }
-        if !properties.isEmpty {
+        if detailed && !properties.isEmpty {
             let encoder = JSONEncoder()
             let decoder = JSONDecoder()
             guard properties.keys.allSatisfy({
@@ -454,6 +591,7 @@ extension AppAbacus {
 extension AppAbacus {
     /// Call once after a verified new purchase. Does not finish a transaction or transmit its identifier.
     public func purchase(_ key: String, result: VerificationResult<StoreKit.Transaction>) async throws {
+        guard enabled, detailed else { return }
         guard case .verified(let transaction) = result, transaction.revocationDate == nil else { return }
         try await count(key, properties: ["product": transaction.productID])
     }
